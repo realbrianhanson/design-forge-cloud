@@ -1,3 +1,4 @@
+import { accountError } from '@/pages/auth/accountError';
 import { Wordmark } from '@/components/layout/Wordmark';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from '@/lib/navigation';
@@ -14,7 +15,7 @@ const SignUp = () => {
   const [searchParams] = useSearchParams();
   const { toast } = useToast();
   const destination = searchParams.get('redirect') || '/';
-  const redirectTo = /^\/(?![\/\\])/.test(destination) ? destination : '/';
+  const redirectTo = /^\/(?![/\\])/.test(destination) ? destination : '/';
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -51,8 +52,8 @@ const SignUp = () => {
       });
 
       if (error) throw error;
-    } catch (err: any) {
-      setError(err.message || 'Failed to sign up with Google');
+    } catch (err: unknown) {
+      setError(accountError(err, 'Failed to sign up with Google'));
       setIsLoading(false);
     }
   };
@@ -93,8 +94,8 @@ const SignUp = () => {
       });
 
       navigate(redirectTo);
-    } catch (err: any) {
-      setError(err.message || 'Failed to create account');
+    } catch (err: unknown) {
+      setError(accountError(err, 'Failed to create account'));
     } finally {
       setIsLoading(false);
     }

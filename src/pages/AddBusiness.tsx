@@ -101,7 +101,7 @@ const AddBusiness = () => {
         form.setValue('category', suggested);
       }
     }
-  }, [watchedValues.name]);
+  }, [form, watchedValues.name, watchedValues.category]);
 
   // Check for duplicates when name changes
   const handleNameBlur = useCallback(async () => {
@@ -206,11 +206,12 @@ const AddBusiness = () => {
       setSubmittedName(data.name);
       setSubmittedSlug(slug);
       setSubmitted(true);
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error submitting business:', error);
       toast({
         title: 'Submission failed',
-        description: error.message || 'Something went wrong. Please try again.',
+        description: error && typeof error === 'object' && 'message' in error && typeof error.message === 'string' && error.message
+          ? error.message : 'Something went wrong. Please try again.',
         variant: 'destructive',
       });
     } finally {

@@ -45,11 +45,11 @@ const AdminUsers = () => {
         supabase.from('user_roles').select('user_id, role'),
       ]);
       const roleMap = new Map<string, 'admin' | 'user'>();
-      (roles || []).forEach((r: any) => {
+      (roles || []).forEach(r => {
         if (r.role === 'admin') roleMap.set(r.user_id, 'admin');
         else if (!roleMap.has(r.user_id)) roleMap.set(r.user_id, 'user');
       });
-      return (profiles || []).map((p: any) => ({
+      return (profiles || []).map((p): AdminUserRow => ({
         ...p, role: roleMap.get(p.id) || 'user',
       }));
     },

@@ -137,13 +137,14 @@ const AdminApiKeys = () => {
       let message = '';
 
       switch (editingApi.id) {
-        case 'geoapify':
+        case 'geoapify': {
           const geoResponse = await fetch(
             `https://api.geoapify.com/v1/geocode/search?text=Jacksonville,FL&apiKey=${apiKey || 'test'}`
           );
           success = geoResponse.ok;
           message = success ? 'API key is valid' : `API returned ${geoResponse.status}`;
           break;
+        }
 
         case 'eventbrite':
           // Eventbrite requires OAuth, so we just check format
@@ -157,13 +158,14 @@ const AdminApiKeys = () => {
           message = success ? 'API key format is valid' : 'Resend keys should start with "re_"';
           break;
 
-        case 'news-api':
+        case 'news-api': {
           const newsResponse = await fetch(
             `https://newsapi.org/v2/top-headlines?country=us&pageSize=1&apiKey=${apiKey}`
           );
           success = newsResponse.ok;
           message = success ? 'API key is valid' : `API returned ${newsResponse.status}`;
           break;
+        }
 
         default:
           message = 'Test not available for this API';

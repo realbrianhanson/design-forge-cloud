@@ -1,4 +1,4 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -211,8 +211,7 @@ function parseXmlSimple(xml: string): Record<string, unknown>[] {
   return items;
 }
 
-// deno-lint-ignore no-explicit-any
-async function fetchAndParseRss(source: RssSource, supabase: any): Promise<FetchResult> {
+async function fetchAndParseRss(source: RssSource, supabase: SupabaseClient): Promise<FetchResult> {
   const result: FetchResult = {
     source_id: source.id,
     source_name: source.name,

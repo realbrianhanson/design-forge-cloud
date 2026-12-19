@@ -7,9 +7,14 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+interface SitemapRow {
+  slug: string | null;
+  updated_at?: string | null;
+}
+
 interface Entry {
   loc: string;
-  lastmod?: string;
+  lastmod?: string | null;
   priority: string;
 }
 
@@ -55,16 +60,16 @@ Deno.serve(async (req) => {
       supabase.from('neighborhoods').select('slug'),
     ]);
 
-    articles.data?.forEach((a: any) => {
+    articles.data?.forEach((a: SitemapRow) => {
       if (a.slug) entries.push({ loc: `${BASE_URL}/news/${a.slug}`, lastmod: a.updated_at, priority: '0.7' });
     });
-    events.data?.forEach((e: any) => {
+    events.data?.forEach((e: SitemapRow) => {
       if (e.slug) entries.push({ loc: `${BASE_URL}/events/${e.slug}`, lastmod: e.updated_at, priority: '0.6' });
     });
-    businesses.data?.forEach((b: any) => {
+    businesses.data?.forEach((b: SitemapRow) => {
       if (b.slug) entries.push({ loc: `${BASE_URL}/businesses/${b.slug}`, lastmod: b.updated_at, priority: '0.5' });
     });
-    neighborhoods.data?.forEach((n: any) => {
+    neighborhoods.data?.forEach((n: SitemapRow) => {
       if (n.slug) entries.push({ loc: `${BASE_URL}/neighborhoods/${n.slug}`, priority: '0.4' });
     });
 

@@ -1,3 +1,4 @@
+import { accountError } from '@/pages/auth/accountError';
 import { useState } from 'react';
 import { AlertTriangle, Eye, EyeOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -82,11 +83,11 @@ const AccountSettings = () => {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Password change error:', error);
       toast({
         title: 'Password change failed',
-        description: error.message || 'Failed to change password',
+        description: accountError(error, 'Failed to change password'),
         variant: 'destructive',
       });
     } finally {
@@ -115,11 +116,11 @@ const AccountSettings = () => {
         description: 'Your account deletion request has been submitted.',
       });
       navigate('/');
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Delete error:', error);
       toast({
         title: 'Deletion failed',
-        description: error.message || 'Failed to delete account',
+        description: accountError(error, 'Failed to delete account'),
         variant: 'destructive',
       });
     } finally {

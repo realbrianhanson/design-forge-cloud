@@ -1,4 +1,4 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -14,6 +14,22 @@ const NEIGHBORHOODS = [
 const CATEGORIES = [
   'local_news', 'crime', 'politics', 'business', 'sports', 'entertainment', 'weather', 'traffic'
 ];
+
+interface ArticleInput {
+  id: string;
+  title: string;
+  content: string | null;
+  excerpt: string | null;
+  source_name: string | null;
+  image_url?: string | null;
+  source_url?: string | null;
+}
+
+interface EnrichmentPayload {
+  tldr_bullets?: unknown[];
+  local_impact?: unknown[];
+  faq?: Array<{ question?: unknown; answer?: unknown } | null>;
+}
 
 interface ProcessResult {
   id: string;
@@ -59,8 +75,7 @@ async function fetchOgImage(sourceUrl: string): Promise<string | null> {
   }
 }
 
-// deno-lint-ignore no-explicit-any
-async function enrichArticle(supabase: any, article: any, apiKey: string): Promise<boolean> {
+async function enrichArticle(supabase: SupabaseClient, article: ArticleInput, apiKey: string): Promise<boolean> {
   try {
     const articleText = (article.content || article.excerpt || '').substring(0, 3000);
     if (!articleText || articleText.length < 100) {
@@ -111,7 +126,7 @@ Rules:
     const content = aiResponse.choices?.[0]?.message?.content;
     if (!content) return false;
 
-    let parsed: any;
+    let parsed: EnrichmentPayload;
     try {
       let jsonStr = content;
       const fence = content.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
@@ -127,14 +142,14 @@ Rules:
     }
 
     const tldr = Array.isArray(parsed.tldr_bullets)
-      ? parsed.tldr_bullets.filter((s: any) => typeof s === 'string' && s.trim().length > 0).slice(0, 5)
+      ? parsed.tldr_bullets.filter((s): s is string => typeof s === 'string' && s.trim().length > 0).slice(0, 5)
       : null;
     const impact = Array.isArray(parsed.local_impact)
-      ? parsed.local_impact.filter((s: any) => typeof s === 'string' && s.trim().length > 0).slice(0, 3)
+      ? parsed.local_impact.filter((s): s is string => typeof s === 'string' && s.trim().length > 0).slice(0, 3)
       : null;
     const faq = Array.isArray(parsed.faq)
       ? parsed.faq
-          .filter((q: any) => q && typeof q.question === 'string' && typeof q.answer === 'string')
+          .filter((q) => q && typeof q.question === 'string' && typeof q.answer === 'string')
           .slice(0, 5)
       : null;
 
@@ -160,8 +175,7 @@ Rules:
   }
 }
 
-// deno-lint-ignore no-explicit-any
-async function processArticle(supabase: any, article: any, apiKey: string): Promise<ProcessResult> {
+async function processArticle(supabase: SupabaseClient, article: ArticleInput, apiKey: string): Promise<ProcessResult> {
   const result: ProcessResult = {
     id: article.id,
     title: article.title,

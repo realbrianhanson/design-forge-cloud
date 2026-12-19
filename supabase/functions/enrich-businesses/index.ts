@@ -1,4 +1,4 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -105,9 +105,8 @@ async function findGooglePlace(
 
 // Download a Google Place photo and store it in Supabase Storage.
 // Returns the public URL, or null on any failure.
-// deno-lint-ignore no-explicit-any
 async function downloadAndStorePhoto(
-  supabase: any,
+  supabase: SupabaseClient,
   apiKey: string,
   businessId: string,
   photoReference: string

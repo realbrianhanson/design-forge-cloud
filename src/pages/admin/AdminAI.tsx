@@ -137,15 +137,16 @@ const AdminAI = () => {
         throw new Error(error.error || 'Failed to process articles');
       }
 
-      return response.json();
+      const result: { results?: Array<{ success: boolean }> } = await response.json();
+      return result;
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['admin-ai-stats'] });
       queryClient.invalidateQueries({ queryKey: ['admin-ai-logs'] });
       queryClient.invalidateQueries({ queryKey: ['admin-pending-articles-ai'] });
       
-      const successCount = data.results?.filter((r: any) => r.success).length || 0;
-      const failCount = data.results?.filter((r: any) => !r.success).length || 0;
+      const successCount = data.results?.filter(r => r.success).length || 0;
+      const failCount = data.results?.filter(r => !r.success).length || 0;
       
       if (failCount > 0) {
         toast.warning(`Processed ${successCount} articles, ${failCount} failed`);
@@ -381,7 +382,7 @@ const AdminAI = () => {
                 </TableCell>
               </TableRow>
             ) : (
-              recentLogs?.map((log: any) => (
+              recentLogs?.map(log => (
                 <TableRow key={log.id}>
                   <TableCell>
                     <p className="font-medium text-slate-900 truncate max-w-xs">

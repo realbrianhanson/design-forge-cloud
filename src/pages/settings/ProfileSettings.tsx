@@ -1,3 +1,4 @@
+import { accountError } from '@/pages/auth/accountError';
 import { useState, useRef } from 'react';
 import { Camera, Check, X, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -94,11 +95,11 @@ const ProfileSettings = () => {
         title: 'Avatar updated',
         description: 'Your profile picture has been updated',
       });
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Avatar upload error:', error);
       toast({
         title: 'Upload failed',
-        description: error.message || 'Failed to upload avatar',
+        description: accountError(error, 'Failed to upload avatar'),
         variant: 'destructive',
       });
     } finally {
@@ -161,11 +162,11 @@ const ProfileSettings = () => {
         title: 'Profile saved',
         description: 'Your profile has been updated successfully',
       });
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Save error:', error);
       toast({
         title: 'Save failed',
-        description: error.message || 'Failed to save profile',
+        description: accountError(error, 'Failed to save profile'),
         variant: 'destructive',
       });
     } finally {

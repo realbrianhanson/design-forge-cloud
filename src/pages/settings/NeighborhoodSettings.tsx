@@ -1,3 +1,4 @@
+import { accountError } from '@/pages/auth/accountError';
 import { useState, useEffect } from 'react';
 import { Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -63,11 +64,11 @@ const NeighborhoodSettings = () => {
         title: 'Neighborhoods saved',
         description: 'Your neighborhood preferences have been updated',
       });
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Save error:', error);
       toast({
         title: 'Save failed',
-        description: error.message || 'Failed to save preferences',
+        description: accountError(error, 'Failed to save preferences'),
         variant: 'destructive',
       });
     } finally {

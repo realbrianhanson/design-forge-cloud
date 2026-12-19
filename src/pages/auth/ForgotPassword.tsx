@@ -1,3 +1,4 @@
+import { accountError } from '@/pages/auth/accountError';
 import { Wordmark } from '@/components/layout/Wordmark';
 import { useState } from 'react';
 import { Link } from '@/lib/navigation';
@@ -26,8 +27,8 @@ const ForgotPassword = () => {
       if (error) throw error;
 
       setIsSuccess(true);
-    } catch (err: any) {
-      setError(err.message || 'Failed to send reset link');
+    } catch (err: unknown) {
+      setError(accountError(err, 'Failed to send reset link'));
     } finally {
       setIsLoading(false);
     }

@@ -25,6 +25,12 @@ interface AutocompleteResult {
   lon: number;
 }
 
+type GeoapifySuggestion = Omit<AutocompleteResult, "address_line1" | "address_line2"> & {
+  address_line1?: string;
+  address_line2?: string;
+  state_code?: string;
+};
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -62,9 +68,9 @@ Deno.serve(async (req) => {
       }
 
       const data = await response.json();
-      const results = data.results || [];
+      const results: GeoapifySuggestion[] = data.results || [];
 
-      const suggestions: AutocompleteResult[] = results.map((r: any) => ({
+      const suggestions: AutocompleteResult[] = results.map((r) => ({
         place_id: r.place_id,
         formatted: r.formatted,
         address_line1: r.address_line1 || r.formatted?.split(',')[0] || '',

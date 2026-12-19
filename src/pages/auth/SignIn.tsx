@@ -1,3 +1,4 @@
+import { accountError } from '@/pages/auth/accountError';
 import { Wordmark } from '@/components/layout/Wordmark';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from '@/lib/navigation';
@@ -13,7 +14,7 @@ const SignIn = () => {
   const [searchParams] = useSearchParams();
   const { toast } = useToast();
   const destination = searchParams.get('redirect') || '/';
-  const redirectTo = /^\/(?![\/\\])/.test(destination) ? destination : '/';
+  const redirectTo = /^\/(?![/\\])/.test(destination) ? destination : '/';
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -34,8 +35,8 @@ const SignIn = () => {
       });
 
       if (error) throw error;
-    } catch (err: any) {
-      setError(err.message || 'Failed to sign in with Google');
+    } catch (err: unknown) {
+      setError(accountError(err, 'Failed to sign in with Google'));
       setIsLoading(false);
     }
   };
@@ -59,8 +60,8 @@ const SignIn = () => {
       });
 
       navigate(redirectTo);
-    } catch (err: any) {
-      setError(err.message || 'Invalid email or password');
+    } catch (err: unknown) {
+      setError(accountError(err, 'Invalid email or password'));
     } finally {
       setIsLoading(false);
     }

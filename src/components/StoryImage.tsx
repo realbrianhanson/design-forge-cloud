@@ -9,7 +9,7 @@ type Props = Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'> & {
 // Feed items sometimes supply tracking pixels, favicons, or WordPress site logos.
 export function usablePhoto(url?: string | null) {
   return !!url && /^https?:\/\//i.test(url)
-    && !/(?:favicon|gravatar\.com|site[-_]?icon|\/logo[.-]|[\/_-]\d{1,2}x\d{1,2}\.|[?&](?:key|api_key)=)/i.test(url);
+    && !/(?:favicon|gravatar\.com|site[-_]?icon|\/logo[.-]|[/_-]\d{1,2}x\d{1,2}\.|[?&](?:key|api_key)=)/i.test(url);
 }
 
 export function StoryImage({ src, alt, loading, priority = false, ...props }: Props) {

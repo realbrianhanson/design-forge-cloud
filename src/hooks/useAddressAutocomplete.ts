@@ -61,10 +61,12 @@ export function useAddressAutocomplete(options: UseAddressAutocompleteOptions = 
         if (fnError) throw fnError;
         
         setSuggestions(data?.suggestions || []);
-      } catch (err: any) {
-        if (err.name !== 'AbortError') {
+      } catch (err: unknown) {
+        const issue = err && typeof err === 'object' ? err : {};
+        if (!('name' in issue && issue.name === 'AbortError')) {
           console.error('Address autocomplete error:', err);
-          setError(err.message || 'Failed to fetch suggestions');
+          setError('message' in issue && typeof issue.message === 'string' && issue.message
+            ? issue.message : 'Failed to fetch suggestions');
         }
       } finally {
         setIsLoading(false);
@@ -142,7 +144,7 @@ export async function checkDuplicates(name: string, address?: string): Promise<{
       .eq('status', 'active')
       .limit(5);
     
-    let duplicates = nameMatches || [];
+    const duplicates = nameMatches || [];
     
     // If address provided, also search by address
     if (address && address.length > 5) {
