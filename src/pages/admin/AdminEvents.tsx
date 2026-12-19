@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import type { Tables, TablesUpdate } from '@/integrations/supabase/types';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -63,8 +64,9 @@ import {
   Clock
 } from 'lucide-react';
 import { format } from 'date-fns';
-import { Link } from 'react-router-dom';
-import { Tables } from '@/integrations/supabase/types';
+import { Link } from '@/lib/navigation';
+
+type EventUpdate = Pick<TablesUpdate<'events'>, 'status'>;
 
 const ITEMS_PER_PAGE = 20;
 
@@ -136,7 +138,7 @@ const AdminEvents = () => {
 
   // Update event mutation
   const updateMutation = useMutation({
-    mutationFn: async ({ id, updates }: { id: string; updates: Record<string, unknown> }) => {
+    mutationFn: async ({ id, updates }: { id: string; updates: EventUpdate }) => {
       const { error } = await supabase.from('events').update(updates).eq('id', id);
       if (error) throw error;
     },

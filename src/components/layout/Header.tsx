@@ -1,215 +1,122 @@
-import { useState, useEffect } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { Search, Menu, User, LogOut } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { useEffect, useState } from 'react';
+import { Link, useLocation } from '@/lib/navigation';
+import { Bookmark, Cloud, CloudLightning, CloudRain, CloudSun, CloudFog, LogOut, Mail, Menu, Moon, Search, Sun, UserRound } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useSearchModal } from '@/hooks/useSearchModal';
-import { useLanguage } from '@/hooks/useLanguage';
-import { LanguageToggle } from '@/components/layout/LanguageToggle';
-import logo from '@/assets/logo.png';
+import { useCurrentWeather } from '@/hooks/useWeather';
+import { LanguageToggle } from './LanguageToggle';
+import { useSections } from './useSections';
+import { Wordmark } from './Wordmark';
+import { cn } from '@/lib/utils';
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 
-interface HeaderProps {
-  onMenuClick?: () => void;
+function Edition({ es }: { es: boolean }) {
+  const { data } = useCurrentWeather();
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const interval = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
+  const timeZone = 'America/New_York';
+  const hour = Number(now.toLocaleTimeString('en-US', { timeZone, hour: '2-digit', hourCycle: 'h23' }));
+  const date = now.toLocaleDateString(es ? 'es-US' : 'en-US', {
+    weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone,
+  });
+  const current = data && data.temperature_f != null && data.updated_at &&
+    Math.abs(now.getTime() - Date.parse(data.updated_at)) < 3 * 3_600_000;
+  const sky = data?.conditions || '';
+  const WeatherIcon = /storm|thunder/i.test(sky) ? CloudLightning : /rain|shower|drizzle/i.test(sky) ? CloudRain
+    : /fog|mist|haze/i.test(sky) ? CloudFog : /partly|few cloud/i.test(sky) ? CloudSun
+    : /cloud|overcast/i.test(sky) ? Cloud : hour < 7 || hour > 18 ? Moon : Sun;
+
+  return <div className="flex items-center justify-between gap-2 text-[11.5px] sm:text-[13px] md:flex-col md:items-start md:gap-1">
+    <span className="font-semibold first-letter:uppercase md:text-[14px]">{date}</span>
+    <Link to="/weather" className="inline-flex items-center gap-1.5 hover:text-accent" aria-label={es ? 'Clima de Jacksonville' : 'Jacksonville weather'}>
+      {current && <>
+        <WeatherIcon className={cn('size-[17px]', WeatherIcon === Sun || WeatherIcon === CloudSun ? 'text-amber-600' : 'text-accent')} />
+        <span className="font-bold">{Math.round(data.temperature_f!)}°F</span>
+        <span aria-hidden className="text-slate-400">·</span>
+      </>}
+      <span className="text-muted-foreground">Jacksonville<span className="hidden sm:inline">, FL</span></span>
+    </Link>
+  </div>;
 }
 
-export function Header({ onMenuClick }: HeaderProps) {
-  const [isScrolled, setIsScrolled] = useState(false);
-  const location = useLocation();
+export function Header({ onMenuClick }: { onMenuClick: () => void }) {
+  const { pathname, search } = useLocation();
   const { user, profile, signOut } = useAuth();
   const { openSearch } = useSearchModal();
-  const { t } = useLanguage();
-
-  // Define navigation links using translations
-  const mainNavLinks = [
-    { label: t.nav.news, href: '/news' },
-    { label: t.nav.events, href: '/events' },
-    { label: t.nav.businesses, href: '/businesses' },
-    { label: t.nav.neighborhoods, href: '/neighborhoods' },
-    { label: t.nav.weather, href: '/weather' },
+  const { t, es, news, city, community } = useSections();
+  const sections = [
+    { label: es ? 'Portada' : 'Home', href: '/' },
+    ...news.slice(1, 6), community[2], ...city.slice(0, 3), community[3], city[3]
   ];
-
-  const categoryLinks = [
-    { label: t.categories.localNews, href: '/news?category=local' },
-    { label: t.categories.crimeSafety, href: '/news/crime' },
-    { label: t.categories.politics, href: '/news?category=politics' },
-    { label: t.categories.business, href: '/news?category=business' },
-    { label: t.categories.sports, href: '/news?category=sports' },
-    { label: t.categories.entertainment, href: '/news?category=entertainment' },
-    { label: t.categories.weather, href: '/weather' },
-    { label: t.categories.traffic, href: '/news?category=traffic' },
-  ];
-
-  useEffect(() => {
-    const handleScroll = () => {
-      setIsScrolled(window.scrollY > 10);
-    };
-
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
-  const getInitials = () => {
-    if (profile?.display_name) {
-      return profile.display_name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
-    }
-    if (user?.email) {
-      return user.email[0].toUpperCase();
-    }
-    return 'U';
-  };
+  const menu = <button type="button" aria-label={t.common.openMenu} onClick={onMenuClick} className="-ml-2 grid size-10 shrink-0 place-items-center hover:text-accent">
+    <Menu size={23} />
+  </button>;
+  const searchButton = <button type="button" onClick={openSearch} aria-label={t.common.search} title={t.common.search + ' (Ctrl / ⌘ K)'} className="-mr-2 grid size-10 shrink-0 place-items-center hover:text-accent">
+    <Search size={21} />
+  </button>;
 
   return (
-    <header className={`sticky top-0 z-40 bg-background transition-shadow duration-200 ${isScrolled ? 'shadow-md' : ''}`}>
-      {/* Main Header */}
-      <div className="border-b border-border/50">
-        <div className="container-news">
-          <div className="flex items-center justify-between h-14 md:h-[72px]">
-            {/* Logo */}
-            <Link to="/" className="flex items-center group">
-              <img 
-                src={logo} 
-                alt="904 News" 
-                className="h-16 md:h-20 w-auto"
-              />
+    <>
+      <a href="#main-content" className="sr-only z-50 bg-white focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:p-3">{es ? 'Ir al contenido' : 'Skip to content'}</a>
+      <header className="bg-white">
+        <div className="container-news grid grid-cols-[1fr_auto_1fr] items-center md:min-h-[100px] lg:min-h-[108px]">
+          <div className="col-span-full border-b py-2 md:col-span-1 md:border-0 md:py-0"><Edition es={es}/></div>
+          <div className="md:hidden">{menu}</div>
+          <Link to="/" className="py-2.5 pb-3 text-center md:pb-4" aria-label="904News">
+            <Wordmark className="text-[clamp(2.4rem,11vw,3rem)] md:text-[54px] lg:text-[68px]" />
+          </Link>
+          <div className="flex items-center justify-end gap-3 text-sm font-semibold lg:gap-5">
+            <div className="hidden lg:block"><LanguageToggle /></div>
+            {user ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger className="hidden size-10 place-items-center rounded-full bg-accent/10 text-accent md:grid" aria-label={t.nav.profile}>
+                  {(profile?.display_name || user.email || 'U').slice(0, 1).toUpperCase()}
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <div className="truncate px-2 py-1.5 text-xs text-muted-foreground">{user.email}</div>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild><Link to="/profile"><UserRound size={16} className="mr-2"/>{t.nav.profile}</Link></DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => void signOut()}><LogOut size={16} className="mr-2"/>{t.nav.signOut}</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : <Link className="hidden hover:text-accent md:block" to="/auth/signin">{t.nav.signIn}</Link>}
+            <Link to="/newsletter" className="hidden items-center gap-2 rounded-md bg-accent px-4 py-2.5 text-white transition-colors hover:bg-primary md:flex">
+              <Mail size={17} />{community[1].label}
             </Link>
+            <div className="md:hidden">{searchButton}</div>
+          </div>
+        </div>
+      </header>
+      <div className="sticky top-0 z-40 border-y border-slate-300 bg-white">
+        <div className="container-news flex items-center md:gap-6 lg:gap-8">
+          <div className="hidden md:block">{menu}</div>
+          <nav className="scrollbar-hide flex flex-1 items-stretch gap-[22px] overflow-x-auto whitespace-nowrap text-[14px] font-semibold xl:justify-between lg:gap-5 xl:text-[15px]" aria-label={es ? 'Secciones' : 'Sections'}>
+            {sections.map((section, i) => {
+              const active = section.href === pathname + search ||
+                (pathname === '/news' && new URLSearchParams(search).get('category') === 'local' && i === 1) ||
+                (i >= 6 && pathname.startsWith(section.href + '/'));
+              return <Link to={section.href} key={section.href} aria-current={active ? 'page' : undefined}
+                className={cn('relative flex h-[42px] items-center hover:text-accent md:h-[51px]',
 
-            {/* Desktop Navigation */}
-            <nav className="hidden md:flex items-center gap-8">
-              {mainNavLinks.map((link) => (
-                <Link
-                  key={link.href}
-                  to={link.href}
-                  className={`text-[15px] font-medium transition-colors duration-200 ${
-                    location.pathname === link.href
-                      ? 'text-accent'
-                      : 'text-muted-foreground hover:text-accent'
-                  }`}
-                >
-                  {link.label}
-                </Link>
-              ))}
-            </nav>
-
-            {/* Right Side Actions */}
-            <div className="flex items-center gap-1 md:gap-3">
-              {/* Language Toggle - Desktop */}
-              <div className="hidden md:block">
-                <LanguageToggle />
-              </div>
-
-              <button
-                onClick={openSearch}
-                className="p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center text-muted-foreground hover:text-accent transition-colors duration-200"
-                aria-label={`${t.common.search} (⌘K)`}
-              >
-                <Search className="w-5 h-5" />
-              </button>
-              <span className="hidden lg:flex items-center gap-1 text-xs text-muted-foreground border border-border rounded px-1.5 py-0.5">
-                ⌘K
-              </span>
-
-              {user ? (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button className="hidden md:flex items-center gap-2 hover:opacity-80 transition-opacity">
-                      <Avatar className="w-8 h-8">
-                        <AvatarImage src={profile?.avatar_url || undefined} />
-                        <AvatarFallback className="bg-accent text-accent-foreground text-sm">
-                          {getInitials()}
-                        </AvatarFallback>
-                      </Avatar>
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-48 bg-background">
-                    <div className="px-2 py-1.5">
-                      <p className="text-sm font-medium truncate">
-                        {profile?.display_name || 'User'}
-                      </p>
-                      <p className="text-xs text-muted-foreground truncate">
-                        {user.email}
-                      </p>
-                    </div>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem asChild>
-                      <Link to="/profile" className="cursor-pointer">
-                        <User className="w-4 h-4 mr-2" />
-                        {t.nav.profile}
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={signOut} className="cursor-pointer text-destructive">
-                      <LogOut className="w-4 h-4 mr-2" />
-                      {t.nav.signOut}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              ) : (
-                <>
-                  <Link
-                    to="/auth/signin"
-                    className="hidden md:block text-sm font-medium text-muted-foreground hover:text-accent transition-colors duration-200"
-                  >
-                    {t.nav.signIn}
-                  </Link>
-
-                  <Link to="/auth/signup" className="hidden md:block">
-                    <Button
-                      variant="default"
-                      size="sm"
-                      className="bg-accent hover:bg-accent/90 text-accent-foreground font-medium px-5"
-                    >
-                      {t.nav.signUp}
-                    </Button>
-                  </Link>
-                </>
-              )}
-
-              {/* Language Toggle - Mobile */}
-              <div className="md:hidden">
-                <LanguageToggle />
-              </div>
-
-              {/* Mobile Menu Button */}
-              <button
-                className="md:hidden p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center text-muted-foreground hover:text-accent transition-colors duration-200"
-                onClick={onMenuClick}
-                aria-label={t.common.openMenu}
-              >
-                <Menu className="w-6 h-6" />
-              </button>
-            </div>
+                  active && 'text-accent after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:bg-accent')}>
+                {section.label}
+              </Link>;
+            })}
+          </nav>
+          <div className="hidden items-center gap-1 md:flex">
+            <Link to="/saved" aria-label={community[0].label} title={community[0].label}
+              className="grid size-10 place-items-center hover:text-accent">
+              <Bookmark size={20} fill={pathname === '/saved' ? 'currentColor' : 'none'} />
+            </Link>
+            {searchButton}
           </div>
         </div>
       </div>
-
-      {/* Category Navigation Bar - Hidden on mobile */}
-      <div className="hidden md:block bg-surface border-b border-border/30">
-        <div className="container-news">
-          <nav className="flex items-center gap-1 overflow-x-auto scrollbar-hide py-3">
-            {categoryLinks.map((link) => (
-              <Link
-                key={link.href}
-                to={link.href}
-                className={`whitespace-nowrap px-3 py-1.5 text-sm font-medium rounded-md transition-colors duration-200 ${
-                  location.pathname === link.href
-                    ? 'text-accent bg-accent/5'
-                    : 'text-muted-foreground hover:text-accent hover:bg-accent/5'
-                }`}
-              >
-                {link.label}
-              </Link>
-            ))}
-          </nav>
-        </div>
-      </div>
-    </header>
+    </>
   );
 }

@@ -1,89 +1,48 @@
-import { CheckCircle2, MapPin } from 'lucide-react';
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from '@/components/ui/accordion';
+import { useLanguage } from '@/hooks/useLanguage';
 
 export interface FaqItem {
   question: string;
   answer: string;
 }
 
-export const TldrBullets = ({ bullets }: { bullets: string[] }) => {
-  if (!Array.isArray(bullets) || bullets.length === 0) return null;
+function Points({ title, bullets }: { title: string; bullets: string[] }) {
+  if (!bullets.length) return null;
   return (
-    <div className="mt-8 rounded-xl border border-border bg-card p-5">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-        TL;DR
-      </h2>
-      <ul className="mt-3 space-y-2">
-        {bullets.map((b, i) => (
-          <li key={i} className="flex gap-2 text-foreground">
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
-            <span className="leading-relaxed">{b}</span>
-          </li>
-        ))}
+    <section className="mt-7">
+      <h2 className="font-editorial text-[1.35em] font-bold leading-tight">{title}</h2>
+      <ul className="mt-3 list-disc space-y-2 pl-5 leading-relaxed marker:text-accent">
+        {bullets.map((point, index) => <li key={index}>{point}</li>)}
       </ul>
-    </div>
-  );
-};
-
-export const LocalImpact = ({ bullets }: { bullets: string[] }) => {
-  if (!Array.isArray(bullets) || bullets.length === 0) return null;
-  return (
-    <div className="mt-6 rounded-xl border-l-4 border-primary bg-primary/5 p-5">
-      <div className="flex items-center gap-2">
-        <MapPin className="h-4 w-4 text-primary" />
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-primary">
-          Why it matters for Jacksonville
-        </h2>
-      </div>
-      <ul className="mt-3 space-y-2">
-        {bullets.map((b, i) => (
-          <li key={i} className="flex gap-2 text-foreground">
-            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
-            <span className="leading-relaxed">{b}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-};
-
-export const ArticleFaq = ({ items }: { items: FaqItem[] }) => {
-  if (!Array.isArray(items) || items.length === 0) return null;
-  return (
-    <section className="mt-12 pt-8 border-t border-border">
-      <h2 className="text-xl font-semibold text-primary mb-4">
-        Frequently asked questions
-      </h2>
-      <Accordion type="single" collapsible className="w-full">
-        {items.map((q, i) => (
-          <AccordionItem key={i} value={`faq-${i}`}>
-            <AccordionTrigger className="text-left text-base font-medium">
-              {q.question}
-            </AccordionTrigger>
-            <AccordionContent className="text-foreground leading-relaxed">
-              {q.answer}
-            </AccordionContent>
-          </AccordionItem>
-        ))}
-      </Accordion>
     </section>
   );
-};
+}
 
-export const buildFaqJsonLd = (items: FaqItem[]) => ({
-  '@context': 'https://schema.org',
-  '@type': 'FAQPage',
-  mainEntity: items.map((q) => ({
-    '@type': 'Question',
-    name: q.question,
-    acceptedAnswer: {
-      '@type': 'Answer',
-      text: q.answer,
-    },
-  })),
-});
+export function TldrBullets({ bullets }: { bullets: string[] }) {
+  const es = useLanguage().language === 'es';
+  return <Points title={es ? 'Puntos clave' : 'Key points'} bullets={bullets} />;
+}
+
+export function LocalImpact({ bullets }: { bullets: string[] }) {
+  const es = useLanguage().language === 'es';
+  return <Points title={es ? 'Qué significa para Jacksonville' : 'What it means for Jacksonville'} bullets={bullets} />;
+}
+
+export function ArticleFaq({ items }: { items: FaqItem[] }) {
+  const es = useLanguage().language === 'es';
+  if (!items.length) return null;
+  return (
+    <section className="mt-8">
+      <h2 className="mb-3 font-editorial text-[1.35em] font-bold leading-tight">
+        {es ? 'Preguntas frecuentes' : 'Frequently asked questions'}
+      </h2>
+      <div className="w-full">
+        {items.map((q, i) => (
+          <details key={i} className="border-b py-4">
+            <summary className="cursor-pointer text-left text-[1em] font-semibold">{q.question}</summary>
+            <p className="pt-3 text-[1em] leading-relaxed text-foreground">{q.answer}</p>
+          </details>
+        ))}
+      </div>
+    </section>
+  );
+}

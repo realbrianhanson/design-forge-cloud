@@ -1,314 +1,141 @@
-import { ExternalLink, AlertTriangle, MapPin, CheckCircle2, Phone, Radio, Zap, Home } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import { useEffect, useState } from 'react';
+import { Link } from '@/lib/navigation';
+import { ArrowLeft, ArrowUpRight, Radio } from 'lucide-react';
 import { SEO } from '@/components/SEO';
 import { Layout } from '@/components/layout/Layout';
+import { AlertNotice } from '@/components/weather/WeatherWidget';
 import { useWeatherAlerts } from '@/hooks/useWeather';
-import { format } from 'date-fns';
+import { useLanguage } from '@/hooks/useLanguage';
+import { SafetyContacts } from '@/components/crime/SafetyResources';
 
-const EVACUATION_ZONES = [
-  { zone: 'A', description: 'Barrier islands, low-lying coastal areas', risk: 'Highest' },
-  { zone: 'B', description: 'Adjacent to Zone A, slightly higher elevation', risk: 'High' },
-  { zone: 'C', description: 'Further inland, moderate flood risk', risk: 'Moderate' },
+const checklist = [
+  ['water', 'Drinking water', 'Agua potable'],
+  ['food', 'Shelf-stable food and a manual can opener', 'Alimentos no perecederos y abrelatas manual'],
+  ['firstaid', 'First aid kit and medications', 'Botiquín y medicamentos'],
+  ['light', 'Flashlights and spare batteries', 'Linternas y pilas de repuesto'],
+  ['radio', 'Battery-powered weather radio', 'Radio meteorológica a pilas'],
+  ['power', 'Phone chargers and power banks', 'Cargadores y baterías externas'],
+  ['documents', 'Copies of ID and insurance documents', 'Copias de documentos de identidad y seguros'],
+  ['contacts', 'Emergency contacts and a family meeting place', 'Contactos de emergencia y lugar de reunión familiar'],
+  ['plan', 'Evacuation zone and route', 'Zona y ruta de evacuación'],
+  ['personal', 'Supplies for children and pets, if needed', 'Artículos para niños y mascotas, si se necesitan'],
 ];
+const storageKey = '904news.storm-kit.v1';
 
-const EMERGENCY_CONTACTS = [
-  { name: 'JaxReady', phone: '904-630-CITY', url: 'https://www.jaxready.com', icon: AlertTriangle },
-  { name: 'JSO Emergency', phone: '904-630-0500', url: 'https://www.jaxsheriff.org', icon: Phone },
-  { name: 'JEA Outages', phone: '904-665-6000', url: 'https://www.jea.com/outages', icon: Zap },
-  { name: 'Red Cross', phone: '1-800-RED-CROSS', url: 'https://www.redcross.org', icon: Home },
-];
+function StormKit({ es }: { es: boolean }) {
+  const [checked, setChecked] = useState<string[]>([]);
+  const [saved, setSaved] = useState<boolean | null>(null);
+  useEffect(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem(storageKey) || '[]');
+      if (Array.isArray(stored)) setChecked(checklist.map(([id]) => id).filter(id => stored.includes(id)));
+    } catch {
+      setSaved(false);
+    }
+  }, []);
+  function toggle(id: string) {
+    const next = checked.includes(id) ? checked.filter(value => value !== id) : [...checked, id];
+    setChecked(next);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      setSaved(true);
+    } catch {
+      setSaved(false);
+    }
+  }
 
-const PREPARATION_CHECKLIST = [
-  { category: 'Documents', items: ['ID/Passport', 'Insurance papers', 'Medical records', 'Bank info'] },
-  { category: 'Supplies', items: ['Water (1 gal/person/day)', 'Non-perishable food', 'Medications', 'First aid kit'] },
-  { category: 'Equipment', items: ['Flashlights & batteries', 'Portable radio', 'Phone chargers', 'Cash'] },
-  { category: 'Home Prep', items: ['Board up windows', 'Secure outdoor items', 'Fill vehicles with gas', 'Know your zone'] },
-];
+  return (
+    <section className="border-t-2 border-primary pt-5">
+      <div className="flex justify-between gap-4 items-center">
+        <h2 className="font-editorial tracking-tight text-3xl">{es ? 'Lista de preparación' : 'Storm checklist'}</h2>
+        <span className="font-semibold tabular-nums text-accent" aria-live="polite">{checked.length}/{checklist.length}</span>
+      </div>
+      <p className="my-3 text-sm" role="status">
+        {saved === false
+          ? (es ? 'El progreso solo durará esta sesión.' : 'This browser couldn’t save your progress.')
+          : saved
+            ? (es ? 'Progreso guardado en este navegador.' : 'Progress saved in this browser.')
+            : (es ? 'Marca los artículos que ya tienes.' : 'Check off what you’ve prepared. Your list stays on this device.')}
+      </p>
+      <div className="h-1 bg-muted overflow-hidden mb-3">
+        <div className="h-full bg-accent" style={{ width: checked.length * 100 / checklist.length + '%' }} />
+      </div>
+      <div className="divide-y">
+        {checklist.map(([id, enLabel, esLabel]) => (
+          <label key={id} className="flex gap-3 py-3 items-center min-h-12 cursor-pointer hover:text-accent">
+            <input type="checkbox" checked={checked.includes(id)} onChange={() => toggle(id)} className="size-5 shrink-0 accent-teal-700" />
+            <span className={checked.includes(id) ? 'text-muted-foreground line-through' : ''}>{es ? esLabel : enLabel}</span>
+          </label>
+        ))}
+      </div>
+      <a href="https://www.jaxready.com/Preparedness/Family-Preparedness/Emergency-Supply-Kit" target="_blank" rel="noopener noreferrer"
+        className="inline-flex gap-2 items-center text-sm font-semibold text-accent hover:underline mt-5">
+        {es ? 'Lista completa de JaxReady' : 'See the full JaxReady supply list'} <ArrowUpRight size={16} />
+      </a>
+    </section>
+  );
+}
 
 export default function HurricaneCentral() {
+  const es = useLanguage().language === 'es';
   const { data: alerts } = useWeatherAlerts();
-  
-  // Filter for tropical/hurricane related alerts
-  const tropicalAlerts = alerts?.filter(alert => 
-    alert.event.toLowerCase().includes('hurricane') ||
-    alert.event.toLowerCase().includes('tropical') ||
-    alert.event.toLowerCase().includes('storm surge')
-  ) || [];
-
-  const currentMonth = new Date().getMonth();
-  const isHurricaneSeason = currentMonth >= 5 && currentMonth <= 10;
-  const seasonProgress = isHurricaneSeason 
-    ? Math.round(((currentMonth - 5) / 6) * 100)
-    : 0;
+  const tropicalAlerts = alerts?.filter(alert => /hurricane|tropical|storm surge/i.test(alert.event)) || [];
+  const title = es ? 'Guía para huracanes' : 'Hurricane guide';
 
   return (
     <Layout>
-      <SEO 
-        title="Hurricane Central - Jacksonville Storm Tracking & Preparedness"
-        description="Track Atlantic hurricanes, find your evacuation zone, and prepare for storms in Jacksonville, FL. Live updates and emergency resources."
-      />
-      
-      <div className="container-news py-8">
-        <div className="max-w-5xl mx-auto">
-          {/* Header */}
-          <header className="text-center mb-8">
-            <Badge className="mb-4 bg-warning text-warning-foreground">
-              Hurricane Season: June 1 - November 30
-            </Badge>
-            <h1 className="text-3xl md:text-4xl font-bold text-primary mb-3">
-              🌀 Hurricane Central
-            </h1>
-            <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
-              Stay informed and prepared for tropical weather in Jacksonville. 
-              Track storms, find your evacuation zone, and access emergency resources.
-            </p>
-          </header>
-
-          {/* Active Tropical Alerts */}
-          {tropicalAlerts.length > 0 && (
-            <div className="mb-8 space-y-4">
-              {tropicalAlerts.map(alert => (
-                <Card 
-                  key={alert.id}
-                  className="bg-destructive text-destructive-foreground border-0 animate-pulse-subtle"
-                >
-                  <CardContent className="py-4">
-                    <div className="flex items-start gap-3">
-                      <AlertTriangle className="w-6 h-6 flex-shrink-0 mt-0.5" />
-                      <div>
-                        <h3 className="font-bold text-xl">{alert.event}</h3>
-                        {alert.headline && (
-                          <p className="font-medium mt-1">{alert.headline}</p>
-                        )}
-                        {alert.instruction && (
-                          <p className="mt-2 text-sm opacity-90">{alert.instruction}</p>
-                        )}
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          )}
-
-          <div className="grid lg:grid-cols-3 gap-6">
-            {/* Main Content */}
-            <div className="lg:col-span-2 space-y-6">
-              {/* Atlantic Basin Tracking */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Radio className="w-5 h-5 text-accent" />
-                    Atlantic Storm Tracking
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="aspect-video bg-secondary rounded-lg overflow-hidden">
-                    <img 
-                      src="https://www.nhc.noaa.gov/xgtwo/two_atl_5d0.png"
-                      alt="5-Day Atlantic Tropical Outlook"
-                      className="w-full h-full object-contain bg-primary/5"
-                      loading="lazy"
-                    />
-                  </div>
-                  <p className="text-sm text-muted-foreground text-center">
-                    5-Day Atlantic Tropical Outlook • Source: National Hurricane Center
-                  </p>
-                  <div className="flex flex-wrap gap-2 justify-center">
-                    <Button asChild variant="default">
-                      <a 
-                        href="https://www.nhc.noaa.gov/"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        <ExternalLink className="w-4 h-4 mr-2" />
-                        National Hurricane Center
-                      </a>
-                    </Button>
-                    <Button asChild variant="outline">
-                      <a 
-                        href="https://www.weather.gov/jax/tropics"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        <ExternalLink className="w-4 h-4 mr-2" />
-                        NWS Jacksonville Tropics
-                      </a>
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Evacuation Zones */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <MapPin className="w-5 h-5 text-accent" />
-                    Jacksonville Evacuation Zones
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <p className="text-muted-foreground">
-                    Know your zone before a storm threatens. Different zones evacuate based on storm 
-                    strength and expected surge.
-                  </p>
-                  
-                  <div className="space-y-3">
-                    {EVACUATION_ZONES.map(zone => (
-                      <div 
-                        key={zone.zone}
-                        className="flex items-center gap-4 p-3 bg-secondary rounded-lg"
-                      >
-                        <div className="w-12 h-12 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-bold text-lg">
-                          {zone.zone}
-                        </div>
-                        <div className="flex-1">
-                          <p className="font-medium text-foreground">{zone.description}</p>
-                          <p className="text-sm text-muted-foreground">Risk Level: {zone.risk}</p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  <Button asChild className="w-full" variant="default">
-                    <a 
-                      href="https://maps.coj.net/knowyourzone/"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <MapPin className="w-4 h-4 mr-2" />
-                      Find Your Evacuation Zone
-                    </a>
-                  </Button>
-                </CardContent>
-              </Card>
-
-              {/* Preparation Checklist */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <CheckCircle2 className="w-5 h-5 text-accent" />
-                    Hurricane Preparation Checklist
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="grid sm:grid-cols-2 gap-4">
-                    {PREPARATION_CHECKLIST.map(category => (
-                      <div key={category.category} className="space-y-2">
-                        <h4 className="font-medium text-foreground">{category.category}</h4>
-                        <ul className="space-y-1">
-                          {category.items.map(item => (
-                            <li key={item} className="flex items-center gap-2 text-sm text-muted-foreground">
-                              <div className="w-4 h-4 rounded border border-border flex-shrink-0" />
-                              {item}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-
-            {/* Sidebar */}
-            <aside className="space-y-6">
-              {/* Season Status */}
-              <Card className="bg-gradient-to-br from-accent/10 to-accent/5 border-accent/20">
-                <CardContent className="pt-6">
-                  <div className="text-center">
-                    <p className="text-sm text-muted-foreground mb-1">
-                      {isHurricaneSeason ? 'Hurricane Season Active' : 'Hurricane Season'}
-                    </p>
-                    <p className="text-3xl font-bold text-primary mb-3">
-                      {format(new Date(), 'MMMM d, yyyy')}
-                    </p>
-                    {isHurricaneSeason && (
-                      <div className="space-y-1">
-                        <div className="h-2 bg-secondary rounded-full overflow-hidden">
-                          <div 
-                            className="h-full bg-accent transition-all"
-                            style={{ width: `${seasonProgress}%` }}
-                          />
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                          {seasonProgress}% of season complete
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Emergency Contacts */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">Emergency Resources</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  {EMERGENCY_CONTACTS.map(contact => (
-                    <a
-                      key={contact.name}
-                      href={contact.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center gap-3 p-3 bg-secondary rounded-lg hover:bg-secondary/80 transition-colors"
-                    >
-                      <contact.icon className="w-5 h-5 text-accent" />
-                      <div className="flex-1 min-w-0">
-                        <p className="font-medium text-foreground">{contact.name}</p>
-                        <p className="text-sm text-muted-foreground">{contact.phone}</p>
-                      </div>
-                      <ExternalLink className="w-4 h-4 text-muted-foreground" />
-                    </a>
-                  ))}
-                </CardContent>
-              </Card>
-
-              {/* Storm Shelters */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">Storm Shelters</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <p className="text-sm text-muted-foreground">
-                    Public shelters open when a storm threatens. Check JaxReady for current shelter locations.
-                  </p>
-                  <Button asChild variant="outline" className="w-full">
-                    <a 
-                      href="https://www.jaxready.com/Shelter-Map"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <MapPin className="w-4 h-4 mr-2" />
-                      Find Shelters
-                    </a>
-                  </Button>
-                </CardContent>
-              </Card>
-
-              {/* Weather Radio */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg flex items-center gap-2">
-                    <Radio className="w-5 h-5 text-accent" />
-                    NOAA Weather Radio
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-sm text-muted-foreground mb-3">
-                    Tune in for 24/7 weather updates and emergency alerts.
-                  </p>
-                  <div className="bg-secondary rounded-lg p-3 text-center">
-                    <p className="text-2xl font-bold text-foreground">162.475 MHz</p>
-                    <p className="text-sm text-muted-foreground">KHB33 Jacksonville</p>
-                  </div>
-                </CardContent>
-              </Card>
-            </aside>
+      <SEO title={title} url="/weather/hurricane" description="Find Jacksonville evacuation zones, shelters, Atlantic storm tracking and a storm supply checklist." />
+      <div className="container-news py-8 md:py-12">
+        <Link to="/weather" className="inline-flex gap-2 items-center text-accent font-medium text-sm hover:underline mb-4">
+          <ArrowLeft size={16} /> {es ? 'Clima de Jacksonville' : 'Jacksonville weather'}
+        </Link>
+        <h1 className="font-editorial text-4xl sm:text-5xl tracking-tight border-b-2 border-primary pb-5 mb-6">{title}</h1>
+        {tropicalAlerts.length > 0 && <div className="mb-6 space-y-4">
+          {tropicalAlerts.map(alert => <AlertNotice key={alert.id} alert={alert} />)}
+        </div>}
+        <div className="grid gap-10 lg:grid-cols-[minmax(0,2fr)_minmax(310px,1fr)]">
+          <div className="space-y-8">
+            <section className="p-6 md:p-8 bg-primary text-white rounded-sm">
+              <h2 className="font-editorial text-3xl text-white leading-tight">{es ? 'Zonas de evacuación de Duval' : 'Duval evacuation zones'}</h2>
+              <p className="text-white/85 my-4 text-[15px]">
+                {es ? 'Busca tu dirección en JaxReady. Consulta las órdenes locales y confirma que el refugio esté abierto antes de salir.'
+                  : 'Look up your address on JaxReady, follow local evacuation orders and confirm a shelter is open before you go.'}
+              </p>
+              <div className="flex flex-wrap gap-3">
+                {[
+                  ['https://www.jaxready.com/alerts/evacuation-zones', es ? 'Buscar mi zona' : 'Find my zone'],
+                  ['https://www.jaxready.com/alerts/shelters', es ? 'Consultar refugios' : 'Check shelters'],
+                ].map(([href, label]) => (
+                  <a key={href} href={href} target="_blank" rel="noopener noreferrer" className="flex gap-2 items-center rounded-sm px-4 py-3 bg-white text-primary hover:bg-teal-50 text-sm font-semibold">{label}<ArrowUpRight size={15} /></a>
+                ))}
+              </div>
+            </section>
+            <StormKit es={es} />
           </div>
+          <aside className="space-y-8 lg:border-l lg:pl-8">
+            <section>
+              <h2 className="font-editorial text-2xl">{es ? 'Seguimiento de tormentas' : 'Storm tracking'}</h2>
+              <div className="divide-y mt-2">
+                {[
+                  ['https://www.nhc.noaa.gov/', 'National Hurricane Center'],
+                  ['https://www.nhc.noaa.gov/gtwo.php?basin=atl&fdays=7', es ? 'Pronóstico del Atlántico a 7 días' : 'Seven-day Atlantic outlook'],
+                  ['https://www.weather.gov/jax/', es ? 'Avisos locales del NWS' : 'NWS Jacksonville warnings'],
+                  ['https://www.jaxready.com/', es ? 'Avisos de JaxReady' : 'JaxReady updates'],
+                  ['https://www.jea.com/outages/', es ? 'Cortes de luz de JEA' : 'JEA power outages'],
+                ].map(([href, label]) => (
+                  <a key={href} href={href} target="_blank" rel="noopener noreferrer"
+                    className="flex justify-between items-center gap-2 py-3 text-sm hover:text-accent">{label}<ArrowUpRight size={16} /></a>
+                ))}
+              </div>
+            </section>
+            <SafetyContacts hideHurricaneLink />
+            <section className="border-t-2 border-primary pt-5">
+              <h2 className="font-editorial text-2xl inline-flex gap-2 items-center"><Radio size={20} className="text-accent" /> NOAA Weather Radio</h2>
+              <a href="https://www.weather.gov/jax/nwr_transmitters" target="_blank" rel="noopener noreferrer" className="flex gap-2 items-center text-accent font-semibold mt-3 text-sm hover:underline">
+                KHB-39 · 162.550 MHz <ArrowUpRight size={16} />
+              </a>
+            </section>
+          </aside>
         </div>
       </div>
     </Layout>

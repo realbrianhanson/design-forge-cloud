@@ -1,201 +1,70 @@
-import { ExternalLink, Radio, Waves, AlertTriangle, MapPin } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { useEffect, useState } from 'react';
+import { Link } from '@/lib/navigation';
+import { ArrowRight, ArrowUpRight, Radio } from 'lucide-react';
 import { SEO } from '@/components/SEO';
 import { Layout } from '@/components/layout/Layout';
 import { WeatherWidget } from '@/components/weather/WeatherWidget';
-import { useWeatherAlerts } from '@/hooks/useWeather';
+import { BeachConditions } from '@/components/weather/BeachConditions';
+import { useLanguage } from '@/hooks/useLanguage';
+
+function Radar({ es }: { es: boolean }) {
+  const [stamp, setStamp] = useState('');
+  const [failure, setFailure] = useState(false);
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setFailure(false);
+      setStamp('?t=' + Math.floor(Date.now() / 300000));
+    }, 300000);
+    return () => window.clearInterval(id);
+  }, []);
+  return (
+    <section>
+      <h2 className="font-editorial text-2xl flex gap-2 items-center">
+        <Radio size={20} className="text-accent" />{es ? 'Radar local' : 'Local radar'}
+      </h2>
+      {!failure && (
+        <img loading="lazy" alt="KJAX radar" className="mt-4 w-full rounded-sm bg-muted"
+          src={`https://radar.weather.gov/ridge/standard/KJAX_loop.gif${stamp}`} onError={() => setFailure(true)} />
+      )}
+      <a href="https://radar.weather.gov/station/kjax/standard" target="_blank" rel="noopener noreferrer"
+        className="inline-flex gap-2 items-center text-accent font-semibold text-sm hover:underline mt-4">
+        {es ? 'Abrir radar interactivo' : 'Open interactive radar'} <ArrowUpRight size={16} />
+      </a>
+    </section>
+  );
+}
 
 export default function Weather() {
-  const { data: alerts } = useWeatherAlerts();
-  const currentMonth = new Date().getMonth();
-  const isHurricaneSeason = currentMonth >= 5 && currentMonth <= 10; // June-November
-
+  const es = useLanguage().language === 'es';
+  const title = es ? 'Clima de Jacksonville' : 'Jacksonville weather';
   return (
     <Layout>
-      <SEO 
-        title="Jacksonville Weather - Current Conditions & Forecast"
-        description="Current weather conditions, 7-day forecast, and severe weather alerts for Jacksonville, Florida."
-      />
-      
-      <div className="container-news py-8">
-        <div className="grid lg:grid-cols-3 gap-8">
-          {/* Main Content */}
-          <div className="lg:col-span-2 space-y-8">
-            <header>
-              <h1 className="text-3xl font-bold text-primary mb-2">
-                Jacksonville Weather
-              </h1>
-              <p className="text-muted-foreground">
-                Current conditions and forecast from the National Weather Service
-              </p>
-            </header>
-
-            {/* Hero Weather Widget */}
-            <WeatherWidget variant="hero" showAlerts={true} showForecast={true} />
-          </div>
-
-          {/* Sidebar */}
-          <aside className="space-y-6">
-            {/* Radar Section */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-lg">
-                  <Radio className="w-5 h-5 text-accent" />
-                  Weather Radar
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="aspect-square bg-secondary rounded-lg overflow-hidden">
-                  <img 
-                    src="https://radar.weather.gov/ridge/standard/KJAX_loop.gif"
-                    alt="Jacksonville Weather Radar"
-                    className="w-full h-full object-cover"
-                    loading="lazy"
-                  />
-                </div>
-                <Button asChild variant="outline" className="w-full">
-                  <a 
-                    href="https://radar.weather.gov/?settings=v1_eyJhZ2VuZGEiOnsiaWQiOiJsb2NhbCIsImNlbnRlciI6Wy04MS42NTYsMzAuMzMyXSwiem9vbSI6OH19"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <ExternalLink className="w-4 h-4 mr-2" />
-                    Full Interactive Radar
-                  </a>
-                </Button>
-              </CardContent>
-            </Card>
-
-            {/* Beach Conditions */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-lg">
-                  <Waves className="w-5 h-5 text-accent" />
-                  Beach Conditions
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <MapPin className="w-4 h-4" />
-                  Jacksonville Beach, FL
-                </div>
-                
-                <div className="grid grid-cols-2 gap-3 text-sm">
-                  <div className="bg-secondary rounded-lg p-3">
-                    <p className="text-muted-foreground">Surf Height</p>
-                    <p className="font-semibold text-foreground">2-3 ft</p>
-                  </div>
-                  <div className="bg-secondary rounded-lg p-3">
-                    <p className="text-muted-foreground">Water Temp</p>
-                    <p className="font-semibold text-foreground">72°F</p>
-                  </div>
-                  <div className="bg-secondary rounded-lg p-3">
-                    <p className="text-muted-foreground">UV Index</p>
-                    <p className="font-semibold text-foreground">High (7)</p>
-                  </div>
-                  <div className="bg-secondary rounded-lg p-3">
-                    <p className="text-muted-foreground">Rip Current</p>
-                    <p className="font-semibold text-foreground">Low</p>
-                  </div>
-                </div>
-
-                <Button asChild variant="outline" className="w-full">
-                  <a 
-                    href="https://www.weather.gov/jax/surfzone"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <ExternalLink className="w-4 h-4 mr-2" />
-                    Full Beach Forecast
-                  </a>
-                </Button>
-              </CardContent>
-            </Card>
-
-            {/* Hurricane Season Section */}
-            {isHurricaneSeason && (
-              <Card className="border-warning/30 bg-warning/5">
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-lg text-warning">
-                    <AlertTriangle className="w-5 h-5" />
-                    Hurricane Season
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <p className="text-sm text-muted-foreground">
-                    Atlantic hurricane season runs June 1 - November 30. Stay prepared and monitor tropical developments.
-                  </p>
-                  
-                  <div className="space-y-2">
-                    <Button asChild variant="outline" className="w-full">
-                      <a 
-                        href="https://www.nhc.noaa.gov/"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        <ExternalLink className="w-4 h-4 mr-2" />
-                        National Hurricane Center
-                      </a>
-                    </Button>
-                    <Button asChild variant="outline" className="w-full">
-                      <a 
-                        href="https://www.weather.gov/jax/tropics"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        <ExternalLink className="w-4 h-4 mr-2" />
-                        NWS Jacksonville Tropics
-                      </a>
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-
-            {/* Weather Resources */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">Weather Resources</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ul className="space-y-2">
-                  <li>
-                    <a 
-                      href="https://www.weather.gov/jax/"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center gap-2 text-sm text-muted-foreground hover:text-accent transition-colors"
-                    >
-                      <ExternalLink className="w-4 h-4" />
-                      NWS Jacksonville
-                    </a>
-                  </li>
-                  <li>
-                    <a 
-                      href="https://alerts.weather.gov/cap/fl.php?x=0"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center gap-2 text-sm text-muted-foreground hover:text-accent transition-colors"
-                    >
-                      <ExternalLink className="w-4 h-4" />
-                      Florida Weather Alerts
-                    </a>
-                  </li>
-                  <li>
-                    <a 
-                      href="https://www.coj.net/departments/fire-and-rescue/divisions/emergency-preparedness"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center gap-2 text-sm text-muted-foreground hover:text-accent transition-colors"
-                    >
-                      <ExternalLink className="w-4 h-4" />
-                      Jacksonville Emergency Preparedness
-                    </a>
-                  </li>
-                </ul>
-              </CardContent>
-            </Card>
+      <SEO title={title} url="/weather" description="Jacksonville conditions, daily forecasts, local radar and surf reports from the National Weather Service." />
+      <div className="container-news py-8 md:py-12">
+        <header className="flex items-end justify-between flex-wrap gap-4 border-b-2 border-primary pb-5 mb-6">
+          <h1 className="font-editorial text-4xl sm:text-5xl tracking-tight">{title}</h1>
+          <Link to="/weather/hurricane" className="inline-flex items-center gap-2 text-sm font-semibold text-accent hover:underline">
+            {es ? 'Guía para huracanes' : 'Hurricane guide'} <ArrowRight size={16} />
+          </Link>
+        </header>
+        <div className="grid lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)] gap-10">
+          <WeatherWidget variant="hero" />
+          <aside className="space-y-8 lg:border-l lg:pl-8">
+            <Radar es={es} />
+            <BeachConditions />
+            <section className="border-t-2 border-primary pt-4">
+              <h2 className="font-editorial text-2xl">{es ? 'Recursos locales' : 'Local resources'}</h2>
+              <div className="divide-y mt-2">
+                {[
+                  ['https://www.jaxready.com/alerts/alertjax', es ? 'Avisos de AlertJax' : 'Get AlertJax notifications'],
+                  ['https://www.jaxready.com/alerts/evacuation-zones', es ? 'Buscar mi zona de evacuación' : 'Find my evacuation zone'],
+                  ['https://www.jea.com/outages/', es ? 'Cortes de luz de JEA' : 'JEA power outages'],
+                ].map(([href, text]) => (
+                  <a key={href} href={href} target="_blank" rel="noopener noreferrer"
+                    className="flex justify-between gap-2 items-center py-3 text-sm hover:text-accent">{text}<ArrowUpRight size={16} /></a>
+                ))}
+              </div>
+            </section>
           </aside>
         </div>
       </div>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import type { TablesUpdate } from '@/integrations/supabase/types';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -45,7 +46,9 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { format } from 'date-fns';
-import { Link } from 'react-router-dom';
+import { Link } from '@/lib/navigation';
+
+type ArticleUpdate = Pick<TablesUpdate<'articles'>, 'status' | 'is_featured'>;
 
 const ITEMS_PER_PAGE = 20;
 
@@ -111,7 +114,7 @@ const AdminArticles = () => {
 
   // Update article mutation
   const updateMutation = useMutation({
-    mutationFn: async ({ id, updates }: { id: string; updates: Record<string, unknown> }) => {
+    mutationFn: async ({ id, updates }: { id: string; updates: ArticleUpdate }) => {
       const { error } = await supabase.from('articles').update(updates).eq('id', id);
       if (error) throw error;
     },
@@ -126,7 +129,7 @@ const AdminArticles = () => {
 
   // Bulk update mutation
   const bulkUpdateMutation = useMutation({
-    mutationFn: async ({ ids, updates }: { ids: string[]; updates: Record<string, unknown> }) => {
+    mutationFn: async ({ ids, updates }: { ids: string[]; updates: ArticleUpdate }) => {
       const { error } = await supabase.from('articles').update(updates).in('id', ids);
       if (error) throw error;
     },

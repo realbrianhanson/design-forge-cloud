@@ -1,4 +1,4 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -9,11 +9,10 @@ const corsHeaders = {
 const JACKSONVILLE = {
   lat: 30.3322,
   lon: -81.6557,
-  forecastOffice: "JAX",
-  gridX: 72,
-  gridY: 55,
   observationStation: "KJAX",
-  alertZone: "FLZ025", // Duval County
+  // Duval County, Coastal Duval, Trout River, South Central Duval and Western Duval.
+  // https://www.weather.gov/jax/ZoneSplit2021
+  alertZones: new Set(["FLC031", "FLZ125", "FLZ225", "FLZ325", "FLZ425"]),
 };
 
 const NWS_USER_AGENT = "(904News, contact@904news.com)";
@@ -85,7 +84,7 @@ function celsiusToFahrenheit(celsius: number): number {
 
 // Parse NWS temperature (can be in C or F)
 function parseTemperature(value: number | null, unit: string): { f: number; c: number } | null {
-  if (value === null) return null;
+  if (value == null || !Number.isFinite(value)) return null;
   
   if (unit === "wmoUnit:degC" || unit === "C") {
     return {
@@ -118,23 +117,29 @@ async function fetchCurrentWeather() {
   );
   
   const feelsLike = parseTemperature(
-    props.windChill?.value || props.heatIndex?.value || props.temperature?.value,
+    props.windChill?.value ?? props.heatIndex?.value ?? props.temperature?.value,
     props.temperature?.unitCode || "wmoUnit:degC"
   );
 
+  if (!Number.isFinite(Date.parse(props.timestamp))) throw new Error("Missing KJAX observation time");
+  const speedFactor: Record<string, number> = {
+    "wmoUnit:km_h-1": 0.621371, "wmoUnit:m_s-1": 2.23694, "wmoUnit:kt": 1.15078, "wmoUnit:mi_h-1": 1,
+  };
+  const factor = speedFactor[props.windSpeed?.unitCode];
   return {
-    temperature_f: temp?.f || null,
-    temperature_c: temp?.c || null,
+    updated_at: props.timestamp,
+    temperature_f: temp?.f ?? null,
+    temperature_c: temp?.c ?? null,
     conditions: props.textDescription || "Unknown",
     conditions_icon: props.icon || null,
-    humidity: props.relativeHumidity?.value ? Math.round(props.relativeHumidity.value) : null,
-    wind_speed: props.windSpeed?.value 
-      ? `${Math.round(props.windSpeed.value * 0.621371)} mph` // Convert km/h to mph
+    humidity: props.relativeHumidity?.value != null ? Math.round(props.relativeHumidity.value) : null,
+    wind_speed: props.windSpeed?.value != null && factor
+      ? `${Math.round(props.windSpeed.value * factor)} mph`
       : null,
-    wind_direction: props.windDirection?.value 
+    wind_direction: props.windDirection?.value != null && props.windSpeed?.value > 0
       ? getWindDirection(props.windDirection.value) 
       : null,
-    feels_like_f: feelsLike?.f || temp?.f || null,
+    feels_like_f: feelsLike?.f ?? temp?.f ?? null,
   };
 }
 
@@ -150,11 +155,17 @@ function getWindDirection(degrees: number): string {
 async function fetchForecast() {
   console.log("Fetching 7-day forecast...");
   
-  const url = `https://api.weather.gov/gridpoints/${JACKSONVILLE.forecastOffice}/${JACKSONVILLE.gridX},${JACKSONVILLE.gridY}/forecast`;
+  const point = await fetchWithRetry(`https://api.weather.gov/points/${JACKSONVILLE.lat},${JACKSONVILLE.lon}`);
+  const { gridId, gridX, gridY } = (await point.json()).properties;
+  if (gridId !== "JAX" || !Number.isInteger(gridX) || !Number.isInteger(gridY)) {
+    throw new Error("No Jacksonville forecast grid available");
+  }
+  const url = `https://api.weather.gov/gridpoints/JAX/${gridX},${gridY}/forecast`;
   const response = await fetchWithRetry(url);
   const data = await response.json();
   
-  const periods = data.properties?.periods || [];
+  const periods = data.properties?.periods;
+  if (!Array.isArray(periods) || !periods.length) throw new Error("Empty NWS forecast");
   
   return periods.map((period: {
     name: string;
@@ -174,7 +185,7 @@ async function fetchForecast() {
     temperature_unit: period.temperatureUnit,
     conditions: period.shortForecast,
     conditions_icon: period.icon,
-    precipitation_chance: period.probabilityOfPrecipitation?.value || 0,
+    precipitation_chance: period.probabilityOfPrecipitation?.value ?? null,
     detailed_forecast: period.detailedForecast,
   }));
 }
@@ -183,28 +194,20 @@ async function fetchForecast() {
 async function fetchAlerts() {
   console.log("Fetching weather alerts for Duval County...");
   
-  const url = `https://api.weather.gov/alerts/active?zone=${JACKSONVILLE.alertZone}`;
-  const response = await fetchWithRetry(url);
+  // Use one NWS snapshot, including county-based warnings and zone-based watches.
+  const response = await fetchWithRetry("https://api.weather.gov/alerts/active?area=FL");
   const data = await response.json();
-  
-  const features = data.features || [];
-  
-  return features.map((feature: {
-    properties: {
-      id: string;
-      event: string;
-      severity: string;
-      urgency: string;
-      headline: string;
-      description: string;
-      instruction: string | null;
-      areaDesc: string;
-      effective: string;
-      expires: string;
-    };
-  }) => {
-    const props = feature.properties;
-    return {
+  if (!Array.isArray(data.features) || data.pagination?.next) {
+    throw new Error("Incomplete NWS alert snapshot");
+  }
+  const alerts = [];
+  for (const { properties: props } of data.features) {
+    if (props.status !== "Actual" || props.messageType === "Cancel") continue;
+    const codes = props.geocode?.UGC;
+    if (!Array.isArray(codes) || !codes.some((code: string) => JACKSONVILLE.alertZones.has(code))) continue;
+    const expires = Date.parse(props.ends) < Date.parse(props.expires) ? props.ends : props.expires;
+    if (!props.id || !props.event || !(Date.parse(expires) > Date.now())) continue;
+    alerts.push({
       alert_id: props.id,
       event: props.event,
       severity: (props.severity || "unknown").toLowerCase(),
@@ -213,11 +216,12 @@ async function fetchAlerts() {
       description: props.description,
       instruction: props.instruction,
       areas: props.areaDesc?.split("; ") || [],
-      effective_at: props.effective,
-      expires_at: props.expires,
+      effective_at: props.effective ?? props.sent,
+      expires_at: expires,
       status: "active",
-    };
-  });
+    });
+  }
+  return alerts;
 }
 
 // Generate slug from title
@@ -238,7 +242,7 @@ function shouldGenerateArticle(event: string): boolean {
 
 // Create weather article from alert
 async function createWeatherArticle(
-  supabase: any,
+  supabase: SupabaseClient,
   alert: {
     alert_id: string;
     event: string;
@@ -246,33 +250,37 @@ async function createWeatherArticle(
     headline: string;
     description: string;
     instruction: string | null;
+    effective_at: string;
+    expires_at: string;
   }
 ): Promise<string | null> {
   // Check if article already exists for this alert
-  const { data: existing } = await supabase
+  const { data: existing, error: checkError } = await supabase
     .from("articles")
     .select("id")
     .eq("external_id", `weather-${alert.alert_id}`)
     .maybeSingle();
 
+  if (checkError) throw checkError;
   if (existing) {
     console.log(`Article already exists for alert: ${alert.event}`);
     return null;
   }
 
-  const isBreaking = alert.severity === 'severe' || alert.severity === 'extreme';
   const timestamp = new Date().toISOString();
-  const dateStr = new Date().toLocaleDateString('en-US', { 
-    month: 'long', 
-    day: 'numeric', 
-    year: 'numeric' 
+  const localTime = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric",
+    hour: "numeric", minute: "2-digit", timeZoneName: "short",
   });
-
-  const title = `${alert.event} issued for Jacksonville area`;
+  const issued = localTime.format(new Date(alert.effective_at));
+  const expires = localTime.format(new Date(alert.expires_at));
+  const title = `${alert.event} issued for the Jacksonville area on ${issued}`;
   const slug = generateSlug(`${title}-${Date.now()}`);
   
   const content = `
-## ${alert.headline || alert.event}
+This National Weather Service bulletin was issued at ${issued} and scheduled to expire at ${expires}. Check NWS Jacksonville for current warnings.
+
+${alert.headline || alert.event}
 
 ${alert.description}
 
@@ -283,7 +291,7 @@ ${alert.instruction ? `### What You Should Do\n\n${alert.instruction}` : ''}
 For the latest updates:
 - Monitor local news and weather services
 - Follow @NWSJacksonville on social media
-- Tune to NOAA Weather Radio (162.475 MHz)
+- Tune to NOAA Weather Radio (KHB-39, 162.550 MHz)
 - Visit [JaxReady.com](https://www.jaxready.com) for emergency information
 
 *This article was automatically generated from a National Weather Service alert.*
@@ -298,8 +306,9 @@ For the latest updates:
     source_name: 'National Weather Service',
     source_url: 'https://www.weather.gov/jax/',
     external_id: `weather-${alert.alert_id}`,
-    is_breaking: isBreaking,
-    is_featured: isBreaking,
+    // Only the live alert banner can observe expiry and cancellation.
+    is_breaking: false,
+    is_featured: false,
     status: 'active',
     published_at: timestamp,
     created_at: timestamp,
@@ -362,7 +371,6 @@ Deno.serve(async (req) => {
         .upsert({
           location: "jacksonville",
           ...current,
-          updated_at: new Date().toISOString(),
         }, { onConflict: "location" });
 
       if (error) throw error;
@@ -377,21 +385,17 @@ Deno.serve(async (req) => {
     try {
       const forecasts = await fetchForecast();
       
-      // Delete old forecasts for this location
-      await supabase
-        .from("weather_forecast")
-        .delete()
-        .eq("location", "jacksonville");
-
-      // Insert new forecasts
-      const { error } = await supabase
-        .from("weather_forecast")
-        .insert(forecasts.map((f: Record<string, unknown>) => ({
-          location: "jacksonville",
-          ...f,
-        })));
-
+      // Only retire previous periods once the replacement is safely stored.
+      const refreshed = new Date().toISOString();
+      const { error } = await supabase.from("weather_forecast").upsert(
+        forecasts.map((f: Record<string, unknown>) => ({
+          location: "jacksonville", ...f, created_at: refreshed,
+        })), { onConflict: "location,forecast_date,period_name" }
+      );
       if (error) throw error;
+      const { error: cleanupError } = await supabase.from("weather_forecast")
+        .delete().eq("location", "jacksonville").lt("created_at", refreshed);
+      if (cleanupError) throw cleanupError;
       results.forecast.success = true;
       results.forecast.count = forecasts.length;
       console.log(`Forecast updated: ${forecasts.length} periods`);
@@ -404,39 +408,31 @@ Deno.serve(async (req) => {
     try {
       const alerts = await fetchAlerts();
       
-      // Mark expired alerts
-      await supabase
-        .from("weather_alerts")
-        .update({ status: "expired" })
-        .lt("expires_at", new Date().toISOString())
-        .eq("status", "active");
+      const { data: previous, error: readError } = await supabase
+        .from("weather_alerts").select("id,alert_id,expires_at").eq("status", "active");
+      if (readError) throw readError;
+      const previousIds = new Set(previous.map(row => row.alert_id));
+      const currentIds = new Set(alerts.map(row => row.alert_id));
+      if (alerts.length) {
+        const { error } = await supabase.from("weather_alerts").upsert(alerts, { onConflict: "alert_id" });
+        if (error) throw error;
+      }
+      // Remove cancelled or superseded alerts only after a complete NWS response.
+      const ended = previous.filter(row => row.alert_id.startsWith("urn:oid:") && !currentIds.has(row.alert_id));
+      for (const status of ["expired", "cancelled"]) {
+        const ids = ended.filter(row => (Date.parse(row.expires_at) <= Date.now()) === (status === "expired"))
+          .map(row => row.id);
+        if (!ids.length) continue;
+        const { error } = await supabase.from("weather_alerts").update({ status }).in("id", ids);
+        if (error) throw error;
+      }
 
       let newAlertCount = 0;
       let articlesCreated = 0;
-      
       for (const alert of alerts) {
-        // Check if alert already exists
-        const { data: existing } = await supabase
-          .from("weather_alerts")
-          .select("id")
-          .eq("alert_id", alert.alert_id)
-          .maybeSingle();
-
-        if (!existing) {
-          const { error } = await supabase
-            .from("weather_alerts")
-            .insert(alert);
-          
-          if (!error) {
-            newAlertCount++;
-            
-            // Check if this alert should generate an article
-            if (shouldGenerateArticle(alert.event)) {
-              const articleId = await createWeatherArticle(supabase, alert);
-              if (articleId) articlesCreated++;
-            }
-          }
-        }
+        if (previousIds.has(alert.alert_id)) continue;
+        newAlertCount++;
+        if (shouldGenerateArticle(alert.event) && await createWeatherArticle(supabase, alert)) articlesCreated++;
       }
 
       results.alerts.success = true;
@@ -451,7 +447,7 @@ Deno.serve(async (req) => {
 
     return new Response(
       JSON.stringify({
-        success: true,
+        success: results.current.success && results.forecast.success && results.alerts.success,
         timestamp: new Date().toISOString(),
         results,
       }),

@@ -19,10 +19,10 @@ interface NewsAPIArticle {
 // Spanish news search queries for Florida/Jacksonville related content
 const SPANISH_NEWS_QUERIES = [
   'Jacksonville Florida',
-  'Florida noticias',
+  '"Jacksonville" OR "JAXPORT" OR "Ponte Vedra"',
   'Jacksonville comunidad',
-  'Florida hispanos',
-  'Florida latinos',
+  '"Jacksonville Jaguars"',
+  '"noreste de Florida"',
   'Duval County',
 ];
 
@@ -144,7 +144,9 @@ Deno.serve(async (req) => {
         article.title && 
         article.title !== '[Removed]' && 
         article.url &&
-        article.description !== '[Removed]'
+        article.description !== '[Removed]' &&
+        (/Jacksonville|Duval County|condado de Duval|Jaguars|Ponte Vedra|St\. Augustine|Fernandina|JAXPORT|First Coast|noreste de Florida/i.test(`${article.title} ${article.description || ''}`) ||
+          /\bFlorida\b/i.test(article.title))
     );
 
     // Remove duplicates by URL
@@ -207,7 +209,7 @@ Deno.serve(async (req) => {
             source_url: article.url,
             source_name: article.source.name || 'Noticias',
             image_url: article.urlToImage,
-            category: category,
+            category: category === 'Local' ? 'local_news' : category.toLowerCase(),
             published_at: article.publishedAt,
             status: 'active',
             content_type: 'aggregated',

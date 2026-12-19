@@ -1,282 +1,98 @@
-import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { subHours } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
-import { Tables } from '@/integrations/supabase/types';
-import { 
-  startOfDay, 
-  endOfDay, 
-  startOfWeek, 
-  endOfWeek, 
-  startOfMonth, 
-  endOfMonth, 
-  addMonths, 
-  isFriday, 
-  nextFriday, 
-  nextSunday,
-  subHours
-} from 'date-fns';
+import { eventPicks } from '@/lib/eventPicks';
+import { overlaps, type EventRow } from '@/lib/eventTime';
 
-export type DateFilter = 'all' | 'today' | 'weekend' | 'week' | 'month';
+type Listing = EventRow & { area?: string };
+const PAGE_SIZE = 200;
 
-interface EventFilters {
-  dateFilter?: DateFilter;
-  category?: string;
-  neighborhoodId?: string;
-  priceType?: string;
+function fetchUpcoming(now: Date, offset: number, size: number) {
+  const since = now.toISOString();
+  return supabase.from('events').select('*')
+    .eq('status', 'approved')
+    .or(`start_time.gte.${since},end_time.gt.${since}`)
+    .order('start_time', { ascending: true }).order('id')
+    .range(offset, offset + size - 1);
 }
 
-const getDateRange = (filter: DateFilter) => {
-  const now = new Date();
-  
-  switch (filter) {
-    case 'today':
-      return { start: startOfDay(now), end: endOfDay(now) };
-    case 'weekend': {
-      // Weekend is Friday 6pm to Sunday 11:59pm
-      const friday = isFriday(now) ? now : nextFriday(now);
-      const sunday = nextSunday(friday);
-      return { start: friday, end: endOfDay(sunday) };
-    }
-    case 'week':
-      return { start: startOfDay(now), end: endOfWeek(now, { weekStartsOn: 1 }) };
-    case 'month':
-      return { start: startOfDay(now), end: endOfMonth(now) };
-    case 'all':
-    default:
-      return { start: startOfDay(now), end: null };
-  }
-};
-
-// Fetch upcoming events with filters
-export const useUpcomingEvents = (limit: number = 4) => {
-  return useQuery({
+export function upcomingEventsOptions(limit = 4) {
+  return queryOptions({
     queryKey: ['upcoming-events', limit],
-    queryFn: async () => {
-      const now = new Date().toISOString();
-
-      const { data, error } = await supabase
-        .from('events')
-        .select('*')
-        .eq('status', 'approved')
-        .gte('start_time', now)
-        .order('start_time', { ascending: true })
-        .limit(limit);
-
-      if (error) throw error;
-      return data as Tables<'events'>[];
-    },
-    staleTime: 1000 * 60 * 5,
-  });
-};
-
-// Infinite scroll events with filters
-export const useInfiniteEvents = (filters: EventFilters, pageSize: number = 20) => {
-  return useInfiniteQuery({
-    queryKey: ['infinite-events', filters, pageSize],
-    queryFn: async ({ pageParam = 0 }) => {
-      const dateRange = filters.dateFilter ? getDateRange(filters.dateFilter) : getDateRange('all');
-      
-      let query = supabase
-        .from('events')
-        .select('*', { count: 'exact' })
-        .eq('status', 'approved')
-        .gte('start_time', dateRange.start.toISOString())
-        .order('start_time', { ascending: true })
-        .range(pageParam * pageSize, (pageParam + 1) * pageSize - 1);
-
-      if (dateRange.end) {
-        query = query.lte('start_time', dateRange.end.toISOString());
-      }
-
-      if (filters.category) {
-        query = query.eq('category', filters.category);
-      }
-
-      if (filters.neighborhoodId) {
-        query = query.eq('neighborhood_id', filters.neighborhoodId);
-      }
-
-      if (filters.priceType === 'free') {
-        query = query.eq('price_type', 'free');
-      } else if (filters.priceType === 'paid') {
-        query = query.neq('price_type', 'free');
-      }
-
-      const { data, error, count } = await query;
-
-      if (error) throw error;
-      
-      return {
-        events: data as Tables<'events'>[],
-        nextPage: data.length === pageSize ? pageParam + 1 : undefined,
-        totalCount: count || 0,
-      };
-    },
-    getNextPageParam: (lastPage) => lastPage.nextPage,
-    initialPageParam: 0,
-    staleTime: 1000 * 60 * 5,
-  });
-};
-
-// Fetch featured events
-export const useFeaturedEvents = (limit: number = 5) => {
-  return useQuery({
-    queryKey: ['featured-events', limit],
-    queryFn: async () => {
-      const now = new Date().toISOString();
-
-      const { data, error } = await supabase
-        .from('events')
-        .select('*')
-        .eq('status', 'approved')
-        .eq('is_featured', true)
-        .gte('start_time', now)
-        .order('start_time', { ascending: true })
-        .limit(limit);
-
-      if (error) throw error;
-      return data as Tables<'events'>[];
-    },
-    staleTime: 1000 * 60 * 10,
-  });
-};
-
-// Fetch single event by slug or id
-export const useEvent = (slugOrId: string) => {
-  return useQuery({
-    queryKey: ['event', slugOrId],
-    queryFn: async () => {
-      let { data, error } = await supabase
-        .from('events')
-        .select('*')
-        .eq('slug', slugOrId)
-        .eq('status', 'approved')
-        .maybeSingle();
-
-      if (!data && !error) {
-        const result = await supabase
-          .from('events')
-          .select('*')
-          .eq('id', slugOrId)
-          .eq('status', 'approved')
-          .maybeSingle();
-        
-        data = result.data;
-        error = result.error;
-      }
-
-      if (error) throw error;
-      return data as Tables<'events'> | null;
-    },
-    enabled: !!slugOrId,
-  });
-};
-
-// Fetch similar events (same category or neighborhood, excluding current)
-export const useSimilarEvents = (
-  category: string, 
-  excludeId: string, 
-  neighborhoodId: string,
-  limit: number = 4
-) => {
-  return useQuery({
-    queryKey: ['similar-events', category, excludeId, neighborhoodId, limit],
-    queryFn: async () => {
-      const now = new Date().toISOString();
-
-      const { data, error } = await supabase
-        .from('events')
-        .select('*')
-        .eq('status', 'approved')
-        .eq('category', category)
-        .neq('id', excludeId)
-        .gte('start_time', now)
-        .order('start_time', { ascending: true })
-        .limit(limit);
-
-      if (error) throw error;
-      return data as Tables<'events'>[];
-    },
-    enabled: !!category && !!excludeId,
-    staleTime: 1000 * 60 * 10,
-  });
-};
-
-// Fetch events for calendar view (entire month)
-export const useCalendarEvents = (month: Date = new Date()) => {
-  return useQuery({
-    queryKey: ['calendar-events', month.getFullYear(), month.getMonth()],
-    queryFn: async () => {
-      // Get events for current month + padding for calendar view
-      const monthStart = startOfMonth(month);
-      const monthEnd = endOfMonth(month);
-      const calendarStart = startOfWeek(monthStart, { weekStartsOn: 0 });
-      const calendarEnd = endOfWeek(monthEnd, { weekStartsOn: 0 });
-
-      const { data, error } = await supabase
-        .from('events')
-        .select('*')
-        .eq('status', 'approved')
-        .gte('start_time', calendarStart.toISOString())
-        .lte('start_time', calendarEnd.toISOString())
-        .order('start_time', { ascending: true });
-
-      if (error) throw error;
-      return data as Tables<'events'>[];
-    },
-    staleTime: 1000 * 60 * 5,
-  });
-};
-
-// Fetch events for a specific date
-export const useEventsForDate = (date: Date | null) => {
-  return useQuery({
-    queryKey: ['events-for-date', date?.toISOString()],
-    queryFn: async () => {
-      if (!date) return [];
-
-      const dayStart = startOfDay(date);
-      const dayEnd = endOfDay(date);
-
-      const { data, error } = await supabase
-        .from('events')
-        .select('*')
-        .eq('status', 'approved')
-        .gte('start_time', dayStart.toISOString())
-        .lte('start_time', dayEnd.toISOString())
-        .order('start_time', { ascending: true });
-
-      if (error) throw error;
-      return data as Tables<'events'>[];
-    },
-    enabled: !!date,
-    staleTime: 1000 * 60 * 5,
-  });
-};
-
-// Fetch weekend events for widget
-export const useWeekendEvents = (limit: number = 10) => {
-  return useQuery({
-    queryKey: ['weekend-events', limit],
-    queryFn: async () => {
+    queryFn: async (): Promise<Listing[]> => {
       const now = new Date();
-      const friday = isFriday(now) ? startOfDay(now) : startOfDay(nextFriday(now));
-      const sunday = endOfDay(nextSunday(friday));
-
-      const { data, error } = await supabase
-        .from('events')
-        .select('*')
-        .eq('status', 'approved')
-        .gte('start_time', friday.toISOString())
-        .lte('start_time', sunday.toISOString())
-        .order('start_time', { ascending: true })
-        .limit(limit);
-
+      const { data, error } = await fetchUpcoming(now, 0, limit);
       if (error) throw error;
-      return data as Tables<'events'>[];
+      return data.length ? data : eventPicks.filter(e => overlaps(e, now)).slice(0, limit);
     },
-    staleTime: 1000 * 60 * 10,
+    staleTime: 60000, refetchInterval: 5 * 60000,
   });
-};
+}
+
+export function useUpcomingEvents(limit = 4) {
+  return useQuery(upcomingEventsOptions(limit));
+}
+
+// One collection feeds the filters, calendar, itinerary and venue map. Fetch
+// successive pages only on the events route, not on the home page.
+export function eventListingsOptions() {
+  return queryOptions({
+    queryKey: ['events', 'listings'],
+    queryFn: async (): Promise<Listing[]> => {
+      const now = new Date();
+      const rows: Listing[] = [];
+      for (let offset = 0; ; offset += PAGE_SIZE) {
+        const { data, error } = await fetchUpcoming(now, offset, PAGE_SIZE);
+        if (error) throw error;
+        rows.push(...data);
+        if (data.length < PAGE_SIZE) break;
+      }
+      return rows.length ? rows : eventPicks.filter(e => overlaps(e, now));
+    },
+    retry: 1, staleTime: 60000, refetchInterval: 5 * 60000,
+  });
+}
+
+export function useEventListings() {
+  return useQuery(eventListingsOptions());
+}
+
+export function eventOptions(slugOrId: string) {
+  return queryOptions({
+    queryKey: ['event', slugOrId],
+    queryFn: async (): Promise<Listing | null> => {
+      const pick = eventPicks.find(e => e.slug === slugOrId);
+      if (pick) return pick;
+      const column = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(slugOrId) ? 'id' : 'slug';
+      const { data, error } = await supabase.from('events').select('*')
+        .eq(column, slugOrId).eq('status', 'approved').maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+    retry: 1, enabled: !!slugOrId,
+  });
+}
+
+export function useEvent(slugOrId: string) {
+  return useQuery(eventOptions(slugOrId));
+}
+
+export function useSimilarEvents(category: string, excludeId: string, limit = 4) {
+  return useQuery({
+    queryKey: ['similar-events', category, excludeId, limit],
+    queryFn: async (): Promise<Listing[]> => {
+      const now = new Date();
+      let query = supabase.from('events').select('*')
+        .eq('status', 'approved').eq('category', category)
+        .gte('start_time', now.toISOString()).order('start_time').limit(limit);
+      if (!excludeId.startsWith('listing-')) query = query.neq('id', excludeId);
+      const { data, error } = await query;
+      if (error) throw error;
+      return data.length ? data : eventPicks.filter(e => e.id !== excludeId && e.category === category && overlaps(e, now)).slice(0, limit);
+    },
+    enabled: !!category && !!excludeId, staleTime: 60000,
+  });
+}
 
 // Set event reminder
 export const useSetEventReminder = () => {
@@ -297,11 +113,12 @@ export const useSetEventReminder = () => {
           event_id: eventId,
           remind_at: remindAt.toISOString(),
           reminded: false,
-        });
+        }, { onConflict: 'user_id,event_id' });
 
       if (error) throw error;
     },
-    onSuccess: () => {
+    onSuccess: (_, { eventId }) => {
+      queryClient.invalidateQueries({ queryKey: ['event-reminder', eventId] });
       queryClient.invalidateQueries({ queryKey: ['event-reminders'] });
     },
   });

@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link } from '@/lib/navigation';
 import { Star } from 'lucide-react';
 import { Tables } from '@/integrations/supabase/types';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -11,7 +11,7 @@ interface BusinessCardProps {
 export const BusinessCard = ({ business, neighborhoodName }: BusinessCardProps) => {
   return (
     <Link 
-      to={`/directory/${business.slug}`}
+      to={`/businesses/${business.slug}`}
       className="group block bg-card rounded-xl shadow-card hover:shadow-card-hover overflow-hidden transition-all duration-200"
     >
       {/* Image/Logo Area */}

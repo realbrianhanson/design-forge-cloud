@@ -1,158 +1,73 @@
-import { useMemo } from 'react';
-import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
-import { Link } from 'react-router-dom';
-import { format, parseISO } from 'date-fns';
-import { Calendar, MapPin } from 'lucide-react';
-import { Tables } from '@/integrations/supabase/types';
-import { Button } from '@/components/ui/button';
-import L from 'leaflet';
+import { useState } from 'react';
+import { Link } from '@/lib/navigation';
+import { useQuery } from '@tanstack/react-query';
+import { MapContainer, TileLayer, CircleMarker, Popup } from 'react-leaflet';
+import { ExternalLink, MapPin } from 'lucide-react';
+import { useLanguage } from '@/hooks/useLanguage';
+import { directions, eventDate, eventTime, venueQuery, type EventRow } from '@/lib/eventTime';
+import { supabase } from '@/integrations/supabase/client';
+import { cn } from '@/lib/utils';
 import 'leaflet/dist/leaflet.css';
 
-interface EventMapViewProps {
-  events: Tables<'events'>[];
-  isLoading?: boolean;
-}
-
-// Category marker colors
-const CATEGORY_COLORS: Record<string, string> = {
-  music: '#8b5cf6',
-  sports: '#f97316',
-  family: '#3b82f6',
-  food: '#f43f5e',
-  arts: '#ec4899',
-  community: '#14b8a6',
-  business: '#10b981',
-  nightlife: '#6366f1',
-  government: '#6b7280',
-};
-
-// Create colored marker icons
-const createMarkerIcon = (category: string) => {
-  const color = CATEGORY_COLORS[category] || '#6b7280';
-  
-  return L.divIcon({
-    className: 'custom-event-marker',
-    html: `
-      <div style="
-        background-color: ${color};
-        width: 28px;
-        height: 28px;
-        border-radius: 50%;
-        border: 3px solid white;
-        box-shadow: 0 2px 6px rgba(0,0,0,0.3);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      ">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="white">
-          <path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10zM5 8V6h14v2H5z"/>
-        </svg>
-      </div>
-    `,
-    iconSize: [28, 28],
-    iconAnchor: [14, 14],
+export function EventMapView({events}: {events: EventRow[]}) {
+  const es = useLanguage().language === 'es';
+  const [chosen, setChosen] = useState('');
+  const venues = events.filter(e => venueQuery(e));
+  const current = venues.find(e => e.id === chosen) || venues[0];
+  const address = current && venueQuery(current);
+  // Only geocode a selected venue. Never scatter estimated pins across the city.
+  const { data, isLoading } = useQuery({
+    queryKey: ['event-venue', address], enabled: !!address, retry: false, staleTime: 24 * 3600000,
+    queryFn: async () => {
+      const { data, error } = await supabase.functions.invoke('geocode-address', { body: { text: address, action: 'geocode' } });
+      if (error) throw error;
+      const result = data?.result;
+      if (!Number.isFinite(result?.lat) || !Number.isFinite(result?.lon) || !result.formatted) return null;
+      const number = address.match(/^\d+\b/)?.[0];
+      if (number && !result.formatted.startsWith(number + ' ')) return null;
+      return { lat: Number(result.lat), lng: Number(result.lon), label: String(result.formatted) };
+    },
   });
-};
 
-export const EventMapView = ({ events, isLoading }: EventMapViewProps) => {
-  // Filter events with location coordinates
-  // For now, we'll use placeholder coordinates based on Jacksonville areas
-  // In production, you'd geocode the addresses
-  const eventsWithCoords = useMemo(() => {
-    return events.filter(e => e.location_address || e.location_name).map(event => {
-      // Placeholder: distribute events around Jacksonville
-      // In production, use actual geocoded coordinates
-      const baseLatitude = 30.3322;
-      const baseLongitude = -81.6557;
-      const jitter = () => (Math.random() - 0.5) * 0.1;
-      
-      return {
-        ...event,
-        latitude: baseLatitude + jitter(),
-        longitude: baseLongitude + jitter(),
-      };
-    });
-  }, [events]);
-
-  if (isLoading) {
-    return (
-      <div className="bg-card rounded-xl shadow-card h-[500px] flex items-center justify-center">
-        <div className="text-muted-foreground">Loading map...</div>
-      </div>
-    );
-  }
-
-  if (eventsWithCoords.length === 0) {
-    return (
-      <div className="bg-card rounded-xl shadow-card h-[500px] flex items-center justify-center">
-        <div className="text-center text-muted-foreground">
-          <MapPin className="w-12 h-12 mx-auto mb-2 opacity-50" />
-          <p>No events with locations to display</p>
-        </div>
-      </div>
-    );
-  }
-
-  // Center on Jacksonville
-  const center: [number, number] = [30.3322, -81.6557];
+  if (!current) return <p className="py-8">{es ? 'No hay direcciones para estos eventos.' : 'These events have no published venue address.'}</p>;
 
   return (
-    <div className="bg-card rounded-xl shadow-card overflow-hidden">
-      <MapContainer
-        center={center}
-        zoom={11}
-        scrollWheelZoom={true}
-        style={{ height: '500px', width: '100%' }}
-      >
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
-        
-        {eventsWithCoords.map(event => (
-          <Marker
-            key={event.id}
-            position={[event.latitude, event.longitude]}
-            icon={createMarkerIcon(event.category)}
-          >
-            <Popup>
-              <div className="min-w-[200px]">
-                <h3 className="font-semibold text-sm mb-1">{event.title}</h3>
-                <div className="flex items-center gap-1 text-xs text-gray-600 mb-1">
-                  <Calendar className="w-3 h-3" />
-                  {format(parseISO(event.start_time), 'EEE, MMM d · h:mm a')}
-                </div>
-                {event.location_name && (
-                  <div className="flex items-center gap-1 text-xs text-gray-600 mb-2">
-                    <MapPin className="w-3 h-3" />
-                    {event.location_name}
-                  </div>
-                )}
-                <Link to={`/events/${event.slug || event.id}`}>
-                  <Button size="sm" className="w-full text-xs h-7">
-                    View Details
-                  </Button>
-                </Link>
-              </div>
-            </Popup>
-          </Marker>
+    <div className="grid items-start gap-6 lg:grid-cols-[1fr_1.6fr]">
+      <div className="max-h-56 divide-y overflow-auto border-y lg:max-h-[500px]">
+        {venues.map(event => (
+          <button type="button" key={event.id} onClick={() => setChosen(event.id)} aria-pressed={current.id === event.id}
+            className={cn('block w-full border-l-2 p-4 text-left', current.id === event.id ? 'border-l-accent bg-accent/5' : 'border-l-transparent hover:bg-muted')}>
+            <span className="block text-xs font-semibold text-accent">{eventDate(event.start_time, es)} · {eventTime(event, es)}</span>
+            <span className="mt-1 block font-editorial text-xl font-bold">{event.title}</span>
+            <span className="mt-1 block text-sm text-muted-foreground">{event.location_name || event.location_address}</span>
+          </button>
         ))}
-      </MapContainer>
-
-      {/* Category Legend */}
-      <div className="p-4 border-t border-border">
-        <div className="flex flex-wrap gap-3">
-          {Object.entries(CATEGORY_COLORS).slice(0, 6).map(([category, color]) => (
-            <div key={category} className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <div 
-                className="w-3 h-3 rounded-full" 
-                style={{ backgroundColor: color }}
-              />
-              <span className="capitalize">{category}</span>
-            </div>
-          ))}
+      </div>
+      <div className="isolate min-w-0">
+        {data ? (
+          <MapContainer key={address} center={[data.lat, data.lng]} zoom={15} scrollWheelZoom={false} className="h-72 w-full lg:h-96">
+            <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" />
+            <CircleMarker center={[data.lat, data.lng]} radius={11} pathOptions={{fillColor:'#00736b',fillOpacity:1,color:'white'}}>
+              <Popup>{data.label}</Popup>
+            </CircleMarker>
+          </MapContainer>
+        ) : (
+          <div className="flex flex-col items-center gap-3 bg-muted p-10 text-center" role="status">
+            <MapPin className="size-6 text-accent" />
+            {isLoading ? (es ? 'Buscando…' : 'Locating venue…') :
+              (es ? 'Mapa no disponible. Abre la dirección en Google Maps.' : 'Map unavailable. Open the venue in Google Maps for directions.')}
+          </div>
+        )}
+        <h3 className="mt-4 font-editorial text-2xl font-bold">{current.location_name || current.title}</h3>
+        <p className="my-2 text-sm">{current.location_address || data?.label}</p>
+        <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold text-accent">
+          <Link to={`/events/${current.slug || current.id}`}>{es ? 'Ver evento' : 'View event'}</Link>
+          <a className="inline-flex items-center gap-1" href={directions(current)!} target="_blank" rel="noopener noreferrer">
+            {es ? 'Cómo llegar' : 'Get directions'} <ExternalLink className="size-3.5" />
+          </a>
         </div>
       </div>
     </div>
   );
-};
+}
+export default EventMapView;

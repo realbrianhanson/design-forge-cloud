@@ -1,57 +1,32 @@
+import { Mail } from 'lucide-react';
 import { Layout } from '@/components/layout/Layout';
+import { SEO } from '@/components/SEO';
 import { NewsletterSignupForm } from '@/components/newsletter/NewsletterSignupForm';
+import { useLanguage } from '@/hooks/useLanguage';
 
-const NewsletterPage = () => {
+export default function NewsletterPage() {
+  const es = useLanguage().language === 'es';
+  const description = es
+    ? 'Apúntate a la lista de lanzamiento de 904News y elige qué noticias de Jacksonville quieres recibir.'
+    : 'Join the 904News launch list and choose which Jacksonville stories you’d like to get by email.';
   return (
     <Layout>
-      <div className="max-w-4xl mx-auto px-4 py-12">
-        {/* Header */}
-        <div className="text-center mb-12">
-          <h1 className="text-4xl font-bold text-slate-900 mb-4">
-            Stay Connected with Jacksonville
-          </h1>
-          <p className="text-xl text-slate-600 max-w-2xl mx-auto">
-            Get the latest news, events, and community updates delivered straight to your inbox. 
-            Choose what matters most to you.
-          </p>
-        </div>
-
-        {/* Signup Form */}
-        <NewsletterSignupForm variant="full" source="newsletter_page" />
-
-        {/* Benefits */}
-        <div className="mt-16 grid grid-cols-1 md:grid-cols-3 gap-8">
-          <div className="text-center">
-            <div className="w-12 h-12 bg-teal-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <span className="text-2xl">📰</span>
+      <SEO title={es ? 'Boletines de Jacksonville' : 'Jacksonville newsletters'} description={description} url="/newsletter" />
+      <div className="container-news py-8 md:py-16">
+        <div className="mx-auto grid max-w-5xl gap-7 md:grid-cols-2 md:items-center md:gap-14">
+          <header>
+            <div className="mb-4 flex items-center gap-2 text-sm font-bold text-accent">
+              <Mail aria-hidden className="h-5 w-5" />
+              {es ? 'Próximamente' : 'Coming soon'}
             </div>
-            <h3 className="font-semibold text-slate-900 mb-2">Daily Digest</h3>
-            <p className="text-sm text-slate-600">
-              Start your morning with a curated summary of Jacksonville's top stories
-            </p>
-          </div>
-          <div className="text-center">
-            <div className="w-12 h-12 bg-teal-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <span className="text-2xl">🎉</span>
-            </div>
-            <h3 className="font-semibold text-slate-900 mb-2">Weekly Highlights</h3>
-            <p className="text-sm text-slate-600">
-              Weekend recap of the most important news and upcoming events
-            </p>
-          </div>
-          <div className="text-center">
-            <div className="w-12 h-12 bg-teal-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <span className="text-2xl">⚡</span>
-            </div>
-            <h3 className="font-semibold text-slate-900 mb-2">Breaking Alerts</h3>
-            <p className="text-sm text-slate-600">
-              Instant notifications for major stories that matter to you
-            </p>
-          </div>
+            <h1 className="font-editorial text-4xl font-bold tracking-tight md:text-5xl lg:text-6xl">
+              {es ? 'Jacksonville en tu correo' : 'Jacksonville in your inbox'}
+            </h1>
+            <p className="mt-4 max-w-md md:text-lg">{description}</p>
+          </header>
+          <NewsletterSignupForm variant="full" source="newsletter_page" />
         </div>
       </div>
     </Layout>
   );
-};
-
-export default NewsletterPage;
+}

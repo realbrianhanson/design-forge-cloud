@@ -57,6 +57,7 @@ const NotificationSettings = () => {
     if (!user) return;
 
     const newValue = !settings[key];
+    const patch: Partial<Record<NotificationSetting['key'], boolean>> = { [key]: newValue };
     setSettings(prev => ({ ...prev, [key]: newValue }));
     setSavingKey(key);
     setSavedKey(null);
@@ -64,14 +65,14 @@ const NotificationSettings = () => {
     try {
       const { error } = await supabase
         .from('user_profiles')
-        .update({ [key]: newValue })
+        .update(patch)
         .eq('id', user.id);
 
       if (error) throw error;
 
       setSavedKey(key);
       setTimeout(() => setSavedKey(null), 2000);
-    } catch (error: any) {
+    } catch (error) {
       console.error('Toggle error:', error);
       // Revert on error
       setSettings(prev => ({ ...prev, [key]: !newValue }));

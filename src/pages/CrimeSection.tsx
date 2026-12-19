@@ -1,194 +1,67 @@
-import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link } from '@/lib/navigation';
+import { ArrowRight } from 'lucide-react';
 import { Layout } from '@/components/layout/Layout';
 import { SEO } from '@/components/SEO';
 import { ArticleCard, ArticleCardSkeleton } from '@/components/home/ArticleCard';
-import { CrimeMap } from '@/components/crime/CrimeMap';
-import { CrimeStatsBar } from '@/components/crime/CrimeStatsBar';
 import { DailyCrimeDigest } from '@/components/crime/DailyCrimeDigest';
+import { OfficialCrimeMap, SafetyContacts } from '@/components/crime/SafetyResources';
 import { useInfiniteArticles } from '@/hooks/useArticles';
-import { useCrimeIncidents, useCrimeStats, CrimeFilters } from '@/hooks/useCrimeData';
+import { useCrimeIncidents } from '@/hooks/useCrimeData';
+import { useLanguage } from '@/hooks/useLanguage';
 import { Button } from '@/components/ui/button';
-import { Loader2 } from 'lucide-react';
-import { cn } from '@/lib/utils';
 
-const CrimeSection = () => {
-  const [searchParams] = useSearchParams();
-  
-  // Crime data with 7-day filter
-  const [filters] = useState<CrimeFilters>({
-    dateRange: 'week',
-    categories: ['violent', 'property', 'other'],
-    incidentTypes: [],
+export default function CrimeSection() {
+  const { t, language } = useLanguage();
+  const es = language === 'es';
+  const reports = useCrimeIncidents({
+    dateRange: 'week', categories: ['violent', 'property', 'other'], incidentTypes: [],
   });
-
-  const { data: incidents = [], isLoading: incidentsLoading } = useCrimeIncidents(filters);
-  const { data: stats, isLoading: statsLoading } = useCrimeStats(filters);
-
-  // Crime articles
-  const {
-    data,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-    isLoading: articlesLoading,
-  } = useInfiniteArticles('crime', 10);
-
-  const articles = data?.pages.flatMap(page => page.articles) ?? [];
+  const feed = useInfiniteArticles('crime', 10);
+  const articles = feed.data?.pages.flatMap(page => page.articles) ?? [];
 
   return (
     <Layout>
-      <SEO 
-        title="Crime & Safety"
-        description="Jacksonville crime news, incident reports, and safety information. Stay informed about crime trends in your neighborhood."
-        url="/news/crime"
-      />
-
-      <div className="section-spacing">
-        <div className="container-news">
-          {/* Header */}
-          <div className="mb-6">
-            <h1 className="text-2xl md:text-3xl font-bold text-primary">
-              Crime & Safety
-            </h1>
-            <p className="text-muted-foreground mt-1">
-              Stay informed about crime in Jacksonville
-            </p>
-          </div>
-
-          <div className="flex flex-col lg:flex-row gap-8">
-            {/* Main Content */}
-            <main className="flex-1 lg:max-w-[65%]">
-              {/* Crime Map Embed */}
-              <div className="bg-card rounded-xl shadow-card overflow-hidden mb-8">
-                <div className="p-4 border-b border-border">
-                  <h2 className="font-semibold text-card-foreground">
-                    Crime Map - Last 7 Days
-                  </h2>
-                </div>
-                <div className="h-[400px]">
-                  <CrimeMap 
-                    incidents={incidents} 
-                    isLoading={incidentsLoading}
-                  />
-                </div>
-                <div className="p-4 border-t border-border bg-muted/30">
-                  <CrimeStatsBar 
-                    stats={stats}
-                    isLoading={statsLoading}
-                    className="shadow-none p-0 bg-transparent"
-                  />
-                </div>
+      <SEO title={t.categories.crimeSafety} description="Jacksonville public safety news, official crime and crash maps, and local contacts." url="/news/crime" />
+      <div className="container-news py-8 md:py-12">
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b-2 border-primary pb-5 mb-6">
+          <h1 className="font-editorial text-4xl sm:text-5xl tracking-tight">{t.categories.crimeSafety}</h1>
+          <Link to="/crime" className="inline-flex gap-2 items-center text-sm font-semibold text-accent hover:underline">
+            {es ? 'Mapas y reportes' : 'Maps and reports'} <ArrowRight size={16} />
+          </Link>
+        </div>
+        <div className="grid lg:grid-cols-[minmax(0,2fr)_minmax(310px,1fr)] gap-8 lg:gap-12">
+          <section aria-label={t.news.latestNews}>
+            {feed.isLoading ? Array.from({ length: 3 }, (_, i) => (
+              <div key={i} className="mb-6"><ArticleCardSkeleton variant="horizontal" /></div>
+            )) : (
+              <div className="divide-y">
+                {articles.map(article => (
+                  <div key={article.id} className="py-6 first:pt-0"><ArticleCard article={article} variant="horizontal" /></div>
+                ))}
               </div>
-
-              {/* Crime News */}
-              <div>
-                <h2 className="text-xl font-bold text-primary mb-4">
-                  Latest Crime News
-                </h2>
-                
-                <div className="space-y-0">
-                  {articlesLoading ? (
-                    Array.from({ length: 5 }).map((_, i) => (
-                      <div key={i} className="border-b border-border pb-6 mb-6">
-                        <ArticleCardSkeleton variant="horizontal" />
-                      </div>
-                    ))
-                  ) : articles.length > 0 ? (
-                    articles.map((article, index) => (
-                      <div 
-                        key={article.id} 
-                        className={cn(
-                          index !== articles.length - 1 && "border-b border-border pb-6 mb-6"
-                        )}
-                      >
-                        <ArticleCard article={article} variant="horizontal" />
-                      </div>
-                    ))
-                  ) : (
-                    <div className="text-center py-12">
-                      <div className="text-4xl mb-3">📰</div>
-                      <p className="text-muted-foreground">No crime articles found</p>
-                    </div>
-                  )}
-                </div>
-
-                {hasNextPage && (
-                  <div className="flex justify-center mt-8">
-                    <Button
-                      variant="outline"
-                      onClick={() => fetchNextPage()}
-                      disabled={isFetchingNextPage}
-                    >
-                      {isFetchingNextPage ? (
-                        <>
-                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                          Loading...
-                        </>
-                      ) : (
-                        'Load More'
-                      )}
-                    </Button>
-                  </div>
-                )}
+            )}
+            {feed.isError ? (
+              <div role="status" className="py-5">
+                <p>{es ? 'No se pudieron cargar las noticias.' : 'We couldn’t load the coverage.'}</p>
+                <Button variant="outline" className="mt-3" onClick={() => feed.isFetchNextPageError ? feed.fetchNextPage() : feed.refetch()}>
+                  {es ? 'Reintentar' : 'Try again'}
+                </Button>
               </div>
-            </main>
-
-            {/* Sidebar */}
-            <aside className="lg:w-[35%] space-y-6">
-              {/* Daily Digest */}
-              <DailyCrimeDigest />
-
-              {/* Safety Tips */}
-              <div className="bg-card rounded-xl p-5 shadow-card">
-                <h3 className="font-semibold text-card-foreground mb-3">
-                  🛡️ Safety Resources
-                </h3>
-                <ul className="space-y-2 text-sm text-muted-foreground">
-                  <li>
-                    <a 
-                      href="https://www.jaxsheriff.org" 
-                      target="_blank" 
-                      rel="noopener noreferrer"
-                      className="hover:text-accent transition-colors"
-                    >
-                      → Jacksonville Sheriff's Office
-                    </a>
-                  </li>
-                  <li>
-                    <a 
-                      href="https://transparency.jaxsheriff.org" 
-                      target="_blank" 
-                      rel="noopener noreferrer"
-                      className="hover:text-accent transition-colors"
-                    >
-                      → JSO Transparency Portal
-                    </a>
-                  </li>
-                  <li>
-                    <a 
-                      href="tel:911" 
-                      className="hover:text-accent transition-colors"
-                    >
-                      → Emergency: 911
-                    </a>
-                  </li>
-                  <li>
-                    <a 
-                      href="tel:904-630-0500" 
-                      className="hover:text-accent transition-colors"
-                    >
-                      → Non-Emergency: 904-630-0500
-                    </a>
-                  </li>
-                </ul>
-              </div>
-            </aside>
-          </div>
+            ) : !feed.isLoading && !articles.length ? (
+              <p className="py-6">{t.news.noArticles}</p>
+            ) : feed.hasNextPage && (
+              <Button variant="outline" className="w-full" onClick={() => feed.fetchNextPage()} disabled={feed.isFetchingNextPage}>
+                {feed.isFetchingNextPage ? t.news.loading : t.news.loadMore}
+              </Button>
+            )}
+          </section>
+          <aside className="space-y-8 lg:border-l lg:pl-8">
+            <OfficialCrimeMap />
+            {!!reports.data?.length && <DailyCrimeDigest />}
+            <SafetyContacts />
+          </aside>
         </div>
       </div>
     </Layout>
   );
-};
-
-export default CrimeSection;
+}

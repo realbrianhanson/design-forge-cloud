@@ -1,24 +1,13 @@
-import { Sparkles } from 'lucide-react';
+import { useLanguage } from '@/hooks/useLanguage';
 
-interface AiSummaryCardProps {
-  summary: string;
-}
-
-export const AiSummaryCard = ({ summary }: AiSummaryCardProps) => {
+export function AiSummaryCard({ summary }: { summary: string }) {
+  const { language } = useLanguage();
   return (
-    <div className="bg-accent/10 border-l-4 border-accent rounded-r-xl p-5 mt-8">
-      <div className="flex items-center gap-2">
-        <Sparkles className="w-4 h-4 text-accent" />
-        <span className="text-sm font-semibold text-accent uppercase tracking-wide">
-          AI Summary
-        </span>
-      </div>
-      <p className="text-foreground mt-2 leading-relaxed">
-        {summary}
-      </p>
-      <p className="text-xs text-accent mt-3">
-        This is an AI-generated summary to help you quickly understand the story.
-      </p>
+    <div className="mt-7 border-l-[3px] border-accent pl-5">
+      <h2 className="text-xs font-bold uppercase tracking-[0.12em] text-accent">
+        {language === 'es' ? 'Resumen generado por IA' : 'AI-generated summary'}
+      </h2>
+      <p className="mt-2 text-[1em] leading-[1.65] text-foreground">{summary}</p>
     </div>
   );
-};
+}

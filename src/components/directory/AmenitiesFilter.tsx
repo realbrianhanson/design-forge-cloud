@@ -1,36 +1,25 @@
-import { cn } from '@/lib/utils';
-import { AMENITIES } from '@/hooks/useBusinessDirectory';
+import { Check } from 'lucide-react';
 
 interface AmenitiesFilterProps {
-  selectedAmenities: string[];
-  onAmenityToggle: (amenity: string) => void;
+  choices: string[];
+  selected: string[];
+  onChange: (value: string) => void;
 }
 
-export const AmenitiesFilter = ({
-  selectedAmenities,
-  onAmenityToggle,
-}: AmenitiesFilterProps) => {
+export function AmenitiesFilter({ choices, selected, onChange }: AmenitiesFilterProps) {
+  if (!choices.length) return null;
   return (
-    <div className="flex flex-wrap gap-2">
-      {AMENITIES.map((amenity) => {
-        const isSelected = selectedAmenities.includes(amenity.key);
-
+    <div className="flex flex-wrap gap-2 mt-4">
+      {choices.map(value => {
+        const active = selected.includes(value);
         return (
-          <button
-            key={amenity.key}
-            onClick={() => onAmenityToggle(amenity.key)}
-            className={cn(
-              'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-all',
-              isSelected
-                ? 'bg-accent text-accent-foreground shadow-sm'
-                : 'bg-card hover:bg-muted border border-border text-foreground'
-            )}
-          >
-            <span>{amenity.icon}</span>
-            <span>{amenity.label}</span>
+          <button type="button" key={value} aria-pressed={active} onClick={() => onChange(
+            (active ? selected.filter(a => a !== value) : [...selected, value]).join(',')
+          )} className="inline-flex items-center gap-2 rounded border px-3 py-2 text-sm capitalize aria-pressed:border-accent aria-pressed:text-accent">
+            {active && <Check className="size-4" />}{value.replace(/[-_]/g, ' ')}
           </button>
         );
       })}
     </div>
   );
-};
+}

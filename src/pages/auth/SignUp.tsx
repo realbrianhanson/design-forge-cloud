@@ -1,5 +1,6 @@
+import { Wordmark } from '@/components/layout/Wordmark';
 import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from '@/lib/navigation';
 import { Eye, EyeOff, AlertCircle, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,7 +13,8 @@ const SignUp = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { toast } = useToast();
-  const redirectTo = searchParams.get('redirect') || '/';
+  const destination = searchParams.get('redirect') || '/';
+  const redirectTo = /^\/(?![\/\\])/.test(destination) ? destination : '/';
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -59,7 +61,7 @@ const SignUp = () => {
     e.preventDefault();
     
     if (!agreedToTerms) {
-      setError('Please agree to the Terms of Service and Privacy Policy');
+      setError('Please agree to the Community guidelines and Privacy notice');
       return;
     }
 
@@ -100,16 +102,15 @@ const SignUp = () => {
 
   return (
     <div className="min-h-screen bg-surface flex items-center justify-center p-4">
-      <div className="bg-card rounded-2xl shadow-xl max-w-md w-full p-8">
+      <div className="bg-card rounded-lg border shadow-sm max-w-md w-full p-8">
         {/* Logo */}
         <Link to="/" className="flex items-baseline justify-center gap-0.5">
-          <span className="text-2xl font-bold text-accent">904</span>
-          <span className="text-2xl font-bold text-primary">NEWS</span>
+          <Wordmark />
         </Link>
 
         {/* Header */}
         <div className="text-center mt-6">
-          <h1 className="text-2xl font-bold text-primary">Create your account</h1>
+          <h1 className="font-editorial text-3xl font-bold text-primary">Create your account</h1>
           <p className="text-muted-foreground mt-1">Join Jacksonville's community platform</p>
         </div>
 
@@ -201,6 +202,7 @@ const SignUp = () => {
               />
               <button
                 type="button"
+                aria-label={showPassword ? "Hide password" : "Show password"}
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
               >
@@ -238,11 +240,11 @@ const SignUp = () => {
             <label htmlFor="terms" className="text-sm text-muted-foreground leading-tight cursor-pointer">
               I agree to the{' '}
               <Link to="/terms" className="text-accent hover:underline">
-                Terms of Service
+                Community guidelines
               </Link>{' '}
               and{' '}
               <Link to="/privacy" className="text-accent hover:underline">
-                Privacy Policy
+                Privacy notice
               </Link>
             </label>
           </div>
@@ -259,7 +261,7 @@ const SignUp = () => {
         {/* Footer */}
         <p className="text-center mt-6 text-sm text-muted-foreground">
           Already have an account?{' '}
-          <Link to={`/auth/signin${redirectTo !== '/' ? `?redirect=${redirectTo}` : ''}`} className="text-accent hover:underline font-medium">
+          <Link to={`/auth/signin${redirectTo !== '/' ? `?redirect=${encodeURIComponent(redirectTo)}` : ''}`} className="text-accent hover:underline font-medium">
             Sign in
           </Link>
         </p>

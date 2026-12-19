@@ -49,7 +49,7 @@ import {
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link } from '@/lib/navigation';
 
 interface DataOperationLog {
   id: string;

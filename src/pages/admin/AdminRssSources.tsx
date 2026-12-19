@@ -57,7 +57,7 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { Link } from 'react-router-dom';
+import { Link } from '@/lib/navigation';
 
 interface RssSource {
   id: string;

@@ -1,132 +1,57 @@
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import { Tables } from '@/integrations/supabase/types';
+import { PUBLIC_BUSINESS_COLUMNS, sanitizeBusiness } from '@/lib/publicBusiness';
 
-// Fetch featured businesses
-export const useFeaturedBusinesses = (limit: number = 4) => {
-  return useQuery({
-    queryKey: ['featured-businesses', limit],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('businesses')
-        .select('*')
-        .eq('status', 'active')
-        .order('is_featured', { ascending: false, nullsFirst: false })
-        .order('rating', { ascending: false, nullsFirst: false })
-        .limit(limit);
+import { featuredBusinessKey, fetchFeaturedBusinesses } from '@/lib/featuredBusiness';
 
-      if (error) throw error;
-      return data as Tables<'businesses'>[];
-    },
-    staleTime: 1000 * 60 * 10, // 10 minutes
-  });
-};
+export { featuredBusinessKey, fetchFeaturedBusinesses };
 
-// Fetch single business by slug
-export const useBusiness = (slug: string) => {
-  return useQuery({
-    queryKey: ['business', slug],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('businesses')
-        .select('*')
-        .eq('slug', slug)
-        .eq('status', 'active')
-        .maybeSingle();
+export const useFeaturedBusinesses = (limit = 4) => useQuery({
+  queryKey: featuredBusinessKey(limit),
+  queryFn: () => fetchFeaturedBusinesses(supabase, limit),
+  staleTime: 600_000,
+});
 
-      if (error) throw error;
-      return data as Tables<'businesses'> | null;
-    },
-    enabled: !!slug,
-  });
-};
-
-// Fetch similar businesses (same category, same neighborhood)
-export const useSimilarBusinesses = (
-  category: string,
-  neighborhoodId: string | null,
-  excludeId: string,
-  limit: number = 4
-) => {
-  return useQuery({
-    queryKey: ['similar-businesses', category, neighborhoodId, excludeId, limit],
-    queryFn: async () => {
-      let query = supabase
-        .from('businesses')
-        .select('*')
-        .eq('status', 'active')
-        .eq('category', category)
-        .neq('id', excludeId)
-        .order('rating', { ascending: false, nullsFirst: false })
-        .limit(limit);
-
-      if (neighborhoodId) {
-        query = query.eq('neighborhood_id', neighborhoodId);
-      }
-
-      const { data, error } = await query;
-
-      if (error) throw error;
-
-      // If not enough results with same neighborhood, fetch more from same category
-      if (data.length < limit && neighborhoodId) {
-        const { data: moreData, error: moreError } = await supabase
-          .from('businesses')
-          .select('*')
-          .eq('status', 'active')
-          .eq('category', category)
-          .neq('id', excludeId)
-          .not('id', 'in', `(${data.map(b => b.id).join(',')})`)
-          .order('rating', { ascending: false, nullsFirst: false })
-          .limit(limit - data.length);
-
-        if (!moreError && moreData) {
-          return [...data, ...moreData] as Tables<'businesses'>[];
-        }
-      }
-
-      return data as Tables<'businesses'>[];
-    },
-    enabled: !!category && !!excludeId,
-    staleTime: 1000 * 60 * 10,
-  });
-};
-
-// Increment view count
-export const incrementBusinessViewCount = async (businessId: string) => {
-  // Use raw SQL to increment - silently fail if error
-  try {
-    const { data: business } = await supabase
+export const businessOptions = (slug: string) => queryOptions({
+  queryKey: ['business', slug],
+  queryFn: async () => {
+    const field = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(slug) ? 'id' : 'slug';
+    const { data, error } = await supabase
       .from('businesses')
-      .select('view_count')
-      .eq('id', businessId)
-      .single();
+      .select(PUBLIC_BUSINESS_COLUMNS)
+      .eq(field, slug)
+      .eq('status', 'active')
+      .maybeSingle();
 
-    if (business) {
-      await supabase
-        .from('businesses')
-        .update({ view_count: (business.view_count || 0) + 1 })
-        .eq('id', businessId);
-    }
-  } catch (err) {
-    // Silently fail - not critical
-    console.error('Failed to increment view count:', err);
-  }
-};
+    if (error) throw error;
+    return data ? sanitizeBusiness(data) : null;
+  },
+  enabled: !!slug,
+});
 
-// Fetch business categories
-export const useBusinessCategories = () => {
-  return useQuery({
-    queryKey: ['business-categories'],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('business_categories')
-        .select('*')
-        .order('display_order', { ascending: true });
+export const useBusiness = (slug: string) => useQuery(businessOptions(slug));
 
-      if (error) throw error;
-      return data as Tables<'business_categories'>[];
-    },
-    staleTime: 1000 * 60 * 60, // 1 hour
-  });
-};
+// Authenticated detail pages may show a phone number. Never include it in public listings or JSON-LD.
+export const useBusinessPhone = (id?: string, userId?: string) => useQuery({
+  queryKey: ['business-phone', id, userId],
+  enabled: !!id && !!userId,
+  gcTime: 0,
+  retry: false,
+  queryFn: async () => {
+    const { data, error } = await supabase.from('businesses')
+      .select('phone').eq('id', id!).eq('status', 'active').maybeSingle();
+    if (error) throw error;
+    return data?.phone ?? null;
+  },
+});
+
+export const useBusinessCategories = () => useQuery({
+  queryKey: ['business-categories'],
+  queryFn: async () => {
+    const { data, error } = await supabase.from('business_categories')
+      .select('*').order('display_order', { ascending: true });
+    if (error) throw error;
+    return data;
+  },
+  staleTime: 3_600_000,
+});

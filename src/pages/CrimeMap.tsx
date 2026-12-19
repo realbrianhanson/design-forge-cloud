@@ -1,228 +1,81 @@
 import { useState } from 'react';
-import { Map, List, Menu, X } from 'lucide-react';
+import { Link, useSearchParams } from '@/lib/navigation';
+import { ArrowRight } from 'lucide-react';
 import { Layout } from '@/components/layout/Layout';
 import { SEO } from '@/components/SEO';
 import { Button } from '@/components/ui/button';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
+import { Skeleton } from '@/components/ui/skeleton';
 import { CrimeMap } from '@/components/crime/CrimeMap';
 import { CrimeFilters } from '@/components/crime/CrimeFilters';
 import { CrimeStatsBar } from '@/components/crime/CrimeStatsBar';
 import { CrimeList } from '@/components/crime/CrimeList';
-import { 
-  useCrimeIncidents, 
-  useCrimeStats, 
-  useCrimeIncidentTypes,
-  CrimeFilters as CrimeFiltersType,
-  CrimeIncident
-} from '@/hooks/useCrimeData';
-import { useIsMobile } from '@/hooks/use-mobile';
-import { cn } from '@/lib/utils';
+import { OfficialCrimeMap, SafetyContacts } from '@/components/crime/SafetyResources';
+import { useCrimeIncidents, displayedStats, useCrimeIncidentTypes, CrimeFilters as Filters } from '@/hooks/useCrimeData';
+import { useLanguage } from '@/hooks/useLanguage';
 
-const DATE_RANGE_LABELS = {
-  day: 'Last 24 Hours',
-  week: 'Last 7 Days',
-  month: 'Last 30 Days',
-  custom: 'Custom Range',
+const defaults: Filters = {
+  dateRange: 'week', categories: ['violent', 'property', 'other'], incidentTypes: [],
 };
 
-const CrimeMapPage = () => {
-  const isMobile = useIsMobile();
-  const [view, setView] = useState<'map' | 'list'>('map');
-  const [sidebarOpen, setSidebarOpen] = useState(!isMobile);
-  const [selectedIncident, setSelectedIncident] = useState<CrimeIncident | null>(null);
-  
-  const [filters, setFilters] = useState<CrimeFiltersType>({
-    dateRange: 'week',
-    categories: ['violent', 'property', 'other'],
-    incidentTypes: [],
-  });
+export default function CrimeMapPage() {
+  const es = useLanguage().language === 'es';
+  const [params] = useSearchParams();
+  const [filters, setFilters] = useState<Filters>(() => ({
+    ...defaults, neighborhoodId: params.get('neighborhood') || undefined,
+  }));
+  const [selected, setSelected] = useState(params.get('incident'));
+  const reports = useCrimeIncidents(filters);
+  const types = useCrimeIncidentTypes();
+  const incidents = reports.data ?? [];
+  const available = !!types.data?.length || !!incidents.length;
+  const isMapped = incidents.some(row => row.latitude && row.longitude);
+  const title = es ? 'Mapas y reportes' : 'Crime maps and reports';
 
-  const { data: incidents = [], isLoading: incidentsLoading } = useCrimeIncidents(filters);
-  const { data: stats, isLoading: statsLoading } = useCrimeStats(filters);
-  const { data: incidentTypes = [] } = useCrimeIncidentTypes();
-
-  const handleIncidentClick = (incident: CrimeIncident) => {
-    setSelectedIncident(incident);
-  };
-
-  // Mobile layout with bottom sheet for filters
-  if (isMobile) {
-    return (
-      <Layout hideFooter>
-        <SEO 
-          title="Crime Map"
-          description="Interactive crime map of Jacksonville. View recent incidents, filter by type, and explore neighborhood safety data."
-          url="/crime"
-        />
-        
-        <div className="flex flex-col h-[calc(100vh-56px)]">
-          {/* Stats Bar */}
-          <CrimeStatsBar 
-            stats={stats}
-            isLoading={statsLoading}
-            dateRangeLabel={DATE_RANGE_LABELS[filters.dateRange]}
-            className="rounded-none border-b"
-          />
-
-          {/* View Toggle + Filter Button */}
-          <div className="flex items-center justify-between px-4 py-2 bg-background border-b">
-            <Tabs value={view} onValueChange={(v) => setView(v as 'map' | 'list')}>
-              <TabsList className="h-9">
-                <TabsTrigger value="map" className="px-3">
-                  <Map className="w-4 h-4 mr-1.5" />
-                  Map
-                </TabsTrigger>
-                <TabsTrigger value="list" className="px-3">
-                  <List className="w-4 h-4 mr-1.5" />
-                  List
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
-
-            <Sheet>
-              <SheetTrigger asChild>
-                <Button variant="outline" size="sm">
-                  <Menu className="w-4 h-4 mr-1.5" />
-                  Filters
-                </Button>
-              </SheetTrigger>
-              <SheetContent side="bottom" className="h-[70vh]">
-                <CrimeFilters
-                  filters={filters}
-                  onFiltersChange={setFilters}
-                  incidentTypes={incidentTypes}
-                />
-              </SheetContent>
-            </Sheet>
-          </div>
-
-          {/* Content */}
-          <div className="flex-1 overflow-hidden">
-            {view === 'map' ? (
-              <CrimeMap
-                incidents={incidents}
-                isLoading={incidentsLoading}
-                onIncidentClick={handleIncidentClick}
-              />
-            ) : (
-              <div className="h-full overflow-y-auto p-4">
-                <CrimeList
-                  incidents={incidents}
-                  isLoading={incidentsLoading}
-                  onIncidentClick={handleIncidentClick}
-                  selectedId={selectedIncident?.id}
-                />
-              </div>
-            )}
-          </div>
-        </div>
-      </Layout>
-    );
-  }
-
-  // Desktop layout with sidebar
   return (
-    <Layout hideFooter>
-      <SEO 
-        title="Crime Map"
-        description="Interactive crime map of Jacksonville. View recent incidents, filter by type, and explore neighborhood safety data."
-        url="/crime"
-      />
-      
-      <div className="flex flex-col h-[calc(100vh-64px)]">
-        {/* Stats Bar */}
-        <CrimeStatsBar 
-          stats={stats}
-          isLoading={statsLoading}
-          dateRangeLabel={DATE_RANGE_LABELS[filters.dateRange]}
-          className="rounded-none border-b mx-0"
-        />
-
-        <div className="flex-1 flex overflow-hidden">
-          {/* Sidebar */}
-          <div 
-            className={cn(
-              'bg-card border-r transition-all duration-300 overflow-hidden flex flex-col',
-              sidebarOpen ? 'w-80' : 'w-0'
-            )}
-          >
-            {sidebarOpen && (
-              <>
-                {/* Sidebar Header */}
-                <div className="flex items-center justify-between px-4 py-3 border-b">
-                  <Tabs value={view} onValueChange={(v) => setView(v as 'map' | 'list')}>
-                    <TabsList className="h-9">
-                      <TabsTrigger value="map" className="px-3">
-                        <Map className="w-4 h-4 mr-1.5" />
-                        Map
-                      </TabsTrigger>
-                      <TabsTrigger value="list" className="px-3">
-                        <List className="w-4 h-4 mr-1.5" />
-                        List
-                      </TabsTrigger>
-                    </TabsList>
-                  </Tabs>
-                  <Button 
-                    variant="ghost" 
-                    size="icon" 
-                    onClick={() => setSidebarOpen(false)}
-                    className="h-8 w-8"
-                  >
-                    <X className="w-4 h-4" />
-                  </Button>
-                </div>
-
-                {/* Filters */}
-                <div className="border-b overflow-y-auto">
-                  <CrimeFilters
-                    filters={filters}
-                    onFiltersChange={setFilters}
-                    incidentTypes={incidentTypes}
-                    isCollapsible
-                  />
-                </div>
-
-                {/* List View in Sidebar */}
-                {view === 'list' && (
-                  <div className="flex-1 overflow-y-auto p-4">
-                    <CrimeList
-                      incidents={incidents}
-                      isLoading={incidentsLoading}
-                      onIncidentClick={handleIncidentClick}
-                      selectedId={selectedIncident?.id}
-                    />
-                  </div>
-                )}
-              </>
+    <Layout>
+      <SEO title={title} description="Find the Jacksonville Sheriff’s Office crime and crash maps, local contacts, and related safety news." url="/crime" />
+      <div className="container-news py-8 md:py-12">
+        <header className="flex flex-wrap items-end justify-between gap-4 border-b-2 border-primary pb-5 mb-6">
+          <h1 className="font-editorial text-4xl sm:text-5xl tracking-tight">{title}</h1>
+          <Link to="/news/crime" className="inline-flex items-center gap-2 font-semibold text-accent text-sm hover:underline">
+            {es ? 'Noticias de seguridad' : 'Crime and safety news'} <ArrowRight size={16} />
+          </Link>
+        </header>
+        <div className="grid lg:grid-cols-[2fr_1fr] gap-8 lg:gap-12">
+          <div>
+            <OfficialCrimeMap />
+            {reports.isLoading ? <Skeleton className="h-6 mt-5 w-3/4" /> : reports.isError ? (
+              <div role="status" className="mt-4">
+                <p>{es ? 'No se pudieron cargar los reportes.' : 'The local reports could not be loaded.'}</p>
+                <Button variant="outline" className="mt-2" onClick={() => reports.refetch()}>{es ? 'Reintentar' : 'Try again'}</Button>
+              </div>
+            ) : !available && (
+              <p role="status" className="text-sm mt-4 max-w-xl">
+                {es
+                  ? '904News no dispone de reportes recientes con fuente. Consulta el portal de JSO para ver los datos oficiales.'
+                  : '904News has no recent sourced incident records to map. Use the JSO portal for official reports.'}
+              </p>
             )}
           </div>
-
-          {/* Map Area */}
-          <div className="flex-1 relative">
-            {!sidebarOpen && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setSidebarOpen(true)}
-                className="absolute top-4 left-4 z-[1000] shadow-lg"
-              >
-                <Menu className="w-4 h-4 mr-1.5" />
-                Filters
-              </Button>
-            )}
-            
-            <CrimeMap
-              incidents={incidents}
-              isLoading={incidentsLoading}
-              selectedIncident={selectedIncident}
-              onIncidentClick={handleIncidentClick}
-            />
-          </div>
+          <SafetyContacts />
         </div>
+        {available && (
+          <section className="grid md:grid-cols-[260px_minmax(0,1fr)] gap-6 pt-8 mt-8 border-t">
+            <CrimeFilters filters={filters} onFiltersChange={setFilters} incidentTypes={types.data ?? []} />
+            <div className="min-w-0">
+              <CrimeStatsBar stats={incidents.length ? displayedStats(incidents) : undefined} isLoading={reports.isLoading} />
+              {isMapped && (
+                <div className="h-[420px] my-5 relative isolate">
+                  <CrimeMap incidents={incidents} selectedIncident={incidents.find(row => row.id === selected)}
+                    onIncidentClick={row => setSelected(row.id)} />
+                </div>
+              )}
+              <CrimeList incidents={incidents} isLoading={reports.isLoading} selectedId={selected ?? undefined}
+                onIncidentClick={row => setSelected(row.id)} className="max-h-[420px] overflow-y-auto mt-5" />
+            </div>
+          </section>
+        )}
       </div>
     </Layout>
   );
-};
-
-export default CrimeMapPage;
+}

@@ -1,112 +1,61 @@
-import { Link } from 'react-router-dom';
-import { Newspaper, Calendar, Building2 } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { ArrowUpRight, Pin } from 'lucide-react';
+import { Link } from '@/lib/navigation';
+import { StoryImage } from '@/components/StoryImage';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Tables } from '@/integrations/supabase/types';
-import { cn } from '@/lib/utils';
+import { useLanguage } from '@/hooks/useLanguage';
+import { neighborhoodDescription, type LocalHeadline } from '@/hooks/useNeighborhoods';
+import type { Tables } from '@/integrations/supabase/types';
+import { cleanStoryText, storyDate } from '@/lib/storyPresentation';
 
-interface NeighborhoodCardProps {
+interface Props {
   neighborhood: Tables<'neighborhoods'>;
-  stats?: {
-    articleCount: number;
-    eventCount: number;
-    businessCount: number;
-  };
-  className?: string;
+  headline?: LocalHeadline;
+  loading: boolean;
+  pinned: boolean;
+  onPin: () => void;
 }
 
-export function NeighborhoodCard({ neighborhood, stats, className }: NeighborhoodCardProps) {
+export function NeighborhoodCard({ neighborhood, headline, loading, pinned, onPin }: Props) {
+  const { language, t } = useLanguage();
+  const es = language === 'es';
+  const path = '/neighborhoods/' + encodeURIComponent(neighborhood.slug);
+  const pinAction = pinned ? (es ? 'Desfijar' : 'Unpin') : (es ? 'Fijar en este dispositivo' : 'Pin on this device');
   return (
-    <Link to={`/neighborhoods/${neighborhood.slug}`}>
-      <Card className={cn(
-        "group overflow-hidden bg-card hover:shadow-card-hover transition-all duration-300",
-        className
-      )}>
-        {/* Image */}
-        <div className="aspect-[16/10] overflow-hidden bg-surface relative">
-          {neighborhood.thumbnail_url || neighborhood.hero_image_url || neighborhood.image_url ? (
-            <img
-              src={neighborhood.thumbnail_url || neighborhood.hero_image_url || neighborhood.image_url || ''}
-              alt={neighborhood.name}
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-            />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-primary/20 to-accent/20">
-              <span className="text-5xl">🏘️</span>
-            </div>
-          )}
-          {/* Vibe Badge */}
-          {neighborhood.vibe && (
-            <Badge className="absolute top-3 left-3 bg-background/90 text-foreground backdrop-blur-sm">
-              {neighborhood.vibe}
-            </Badge>
-          )}
-        </div>
-
-        <CardContent className="p-4">
-          <h3 className="text-lg font-semibold text-card-foreground group-hover:text-accent transition-colors">
-            {neighborhood.name}
-          </h3>
-          
-          {neighborhood.description && (
-            <p className="text-sm text-muted-foreground mt-1 line-clamp-2">
-              {neighborhood.description}
-            </p>
-          )}
-
-          {/* Highlights */}
-          {neighborhood.highlights && neighborhood.highlights.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 mt-3">
-              {neighborhood.highlights.slice(0, 3).map((highlight, i) => (
-                <Badge key={i} variant="outline" className="text-xs">
-                  {highlight}
-                </Badge>
-              ))}
-              {neighborhood.highlights.length > 3 && (
-                <Badge variant="outline" className="text-xs">
-                  +{neighborhood.highlights.length - 3}
-                </Badge>
-              )}
-            </div>
-          )}
-
-          {/* Stats */}
-          {stats && (
-            <div className="flex items-center gap-4 mt-3 pt-3 border-t border-border text-xs text-muted-foreground">
-              <span className="flex items-center gap-1">
-                <Newspaper className="w-3.5 h-3.5" />
-                {stats.articleCount}
-              </span>
-              <span className="flex items-center gap-1">
-                <Calendar className="w-3.5 h-3.5" />
-                {stats.eventCount}
-              </span>
-              <span className="flex items-center gap-1">
-                <Building2 className="w-3.5 h-3.5" />
-                {stats.businessCount}
-              </span>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    </Link>
+    <article className="flex min-w-0 flex-col border-t border-primary pb-3 pt-4">
+      <div className="flex items-start justify-between gap-2">
+        <Link to={path} className="group">
+          <h2 className="font-editorial text-[1.7rem] font-bold leading-tight tracking-tight group-hover:text-accent">
+            {neighborhood.name} <ArrowUpRight className="inline h-4 w-4 align-middle text-accent" />
+          </h2>
+          <span className="text-xs font-medium tracking-wide text-muted-foreground">{neighborhood.zip_codes?.join(' · ')}</span>
+        </Link>
+        <button type="button" aria-pressed={pinned} aria-label={`${pinAction} · ${neighborhood.name}`} title={pinAction} onClick={onPin}
+          className="-mr-2 -mt-1.5 shrink-0 rounded-sm p-3 text-muted-foreground hover:bg-muted aria-pressed:text-accent">
+          <Pin className="size-[18px]" fill={pinned ? 'currentColor' : 'none'} />
+        </button>
+      </div>
+      {loading ? <Skeleton className="my-4 h-24" /> : headline ? (
+        <Link className="group my-4 flex items-start gap-3" to={`/news/${encodeURIComponent(headline.slug || headline.id)}`}>
+          {headline.image_url && <StoryImage src={headline.image_url} alt="" className="size-[5.25rem] shrink-0 rounded-sm object-cover" />}
+          <div className="min-w-0">
+            <span className="mb-1 block text-xs font-medium text-accent">{storyDate(headline.published_at, language)}</span>
+            <h3 className="line-clamp-3 text-base font-semibold leading-tight group-hover:underline">{cleanStoryText(headline.title)}</h3>
+          </div>
+        </Link>
+      ) : (
+        <p className="my-4 line-clamp-3 text-sm">{neighborhoodDescription(neighborhood, language)}</p>
+      )}
+      <div className="mt-auto flex flex-wrap gap-x-5 border-t pt-2 text-sm font-semibold">
+        {[['news', t.nav.news], ['events', t.nav.events], ['businesses', t.nav.businesses]].map(([tab, label]) => (
+          <Link key={tab} to={`${path}?tab=${tab}`} className="py-1.5 hover:text-accent hover:underline">{label}</Link>
+        ))}
+      </div>
+    </article>
   );
 }
 
 export function NeighborhoodCardSkeleton() {
-  return (
-    <Card className="overflow-hidden">
-      <Skeleton className="aspect-[16/10]" />
-      <CardContent className="p-4">
-        <Skeleton className="h-6 w-32" />
-        <Skeleton className="h-4 w-full mt-2" />
-        <div className="flex items-center gap-4 mt-3 pt-3 border-t border-border">
-          <Skeleton className="h-4 w-16" />
-          <Skeleton className="h-4 w-16" />
-          <Skeleton className="h-4 w-12" />
-        </div>
-      </CardContent>
-    </Card>
-  );
+  return <div className="space-y-4 border-t pt-4" aria-hidden>
+    <Skeleton className="h-7 w-1/2" /><Skeleton className="h-24" /><Skeleton className="h-4 w-2/3" />
+  </div>;
 }

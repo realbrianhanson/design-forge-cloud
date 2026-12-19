@@ -18,14 +18,10 @@ export function Layout({ children, hideBottomNav = false, hideFooter = false }: 
     <div className="min-h-screen flex flex-col">
       <WeatherAlertBanner />
       <Header onMenuClick={() => setIsDrawerOpen(true)} />
-      <main className="flex-1 pb-16 md:pb-0">
+      <main id="main-content" tabIndex={-1} className="flex-1 outline-none focus-visible:outline-none md:pb-0">
         {children}
       </main>
-      {!hideFooter && (
-        <div className="hidden md:block">
-          <Footer />
-        </div>
-      )}
+      {!hideFooter && <Footer />}
       {!hideBottomNav && (
         <BottomTabBar onMenuClick={() => setIsDrawerOpen(true)} />
       )}

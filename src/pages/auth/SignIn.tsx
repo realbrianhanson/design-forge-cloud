@@ -1,5 +1,6 @@
+import { Wordmark } from '@/components/layout/Wordmark';
 import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from '@/lib/navigation';
 import { Eye, EyeOff, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,7 +12,8 @@ const SignIn = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { toast } = useToast();
-  const redirectTo = searchParams.get('redirect') || '/';
+  const destination = searchParams.get('redirect') || '/';
+  const redirectTo = /^\/(?![\/\\])/.test(destination) ? destination : '/';
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -66,16 +68,15 @@ const SignIn = () => {
 
   return (
     <div className="min-h-screen bg-surface flex items-center justify-center p-4">
-      <div className="bg-card rounded-2xl shadow-xl max-w-md w-full p-8">
+      <div className="bg-card rounded-lg border shadow-sm max-w-md w-full p-8">
         {/* Logo */}
         <Link to="/" className="flex items-baseline justify-center gap-0.5">
-          <span className="text-2xl font-bold text-accent">904</span>
-          <span className="text-2xl font-bold text-primary">NEWS</span>
+          <Wordmark />
         </Link>
 
         {/* Header */}
         <div className="text-center mt-6">
-          <h1 className="text-2xl font-bold text-primary">Welcome back</h1>
+          <h1 className="font-editorial text-3xl font-bold text-primary">Welcome back</h1>
           <p className="text-muted-foreground mt-1">Sign in to your account</p>
         </div>
 
@@ -153,6 +154,7 @@ const SignIn = () => {
               />
               <button
                 type="button"
+                aria-label={showPassword ? "Hide password" : "Show password"}
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
               >
@@ -181,7 +183,7 @@ const SignIn = () => {
         {/* Footer */}
         <p className="text-center mt-6 text-sm text-muted-foreground">
           Don't have an account?{' '}
-          <Link to={`/auth/signup${redirectTo !== '/' ? `?redirect=${redirectTo}` : ''}`} className="text-accent hover:underline font-medium">
+          <Link to={`/auth/signup${redirectTo !== '/' ? `?redirect=${encodeURIComponent(redirectTo)}` : ''}`} className="text-accent hover:underline font-medium">
             Sign up
           </Link>
         </p>

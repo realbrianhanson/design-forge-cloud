@@ -1,44 +1,23 @@
-import { useNavigate } from 'react-router-dom';
-import { MapPin } from 'lucide-react';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { useNavigate, useSearchParams } from '@/lib/navigation';
 import { useNeighborhoods } from '@/hooks/useNeighborhoods';
+import { useLanguage } from '@/hooks/useLanguage';
 
-interface NeighborhoodSelectorProps {
-  currentSlug?: string;
-}
-
-export function NeighborhoodSelector({ currentSlug }: NeighborhoodSelectorProps) {
+export function NeighborhoodSelector({ currentSlug }: { currentSlug?: string }) {
   const navigate = useNavigate();
-  const { data: neighborhoods, isLoading } = useNeighborhoods();
-
-  if (isLoading || !neighborhoods) {
-    return null;
-  }
-
+  const [params] = useSearchParams();
+  const { language } = useLanguage();
+  const { data: neighborhoods } = useNeighborhoods();
+  if (!neighborhoods?.length) return null;
   return (
-    <div className="flex items-center gap-2">
-      <MapPin className="w-4 h-4 text-muted-foreground" />
-      <Select 
-        value={currentSlug} 
-        onValueChange={(slug) => navigate(`/neighborhoods/${slug}`)}
-      >
-        <SelectTrigger className="w-[200px]">
-          <SelectValue placeholder="Jump to neighborhood" />
-        </SelectTrigger>
-        <SelectContent>
-          {neighborhoods.map((neighborhood) => (
-            <SelectItem key={neighborhood.id} value={neighborhood.slug}>
-              {neighborhood.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
+    <select
+      aria-label={language === 'es' ? 'Cambiar de barrio' : 'Switch neighborhood'}
+      value={currentSlug}
+      onChange={e => navigate({ pathname: '/neighborhoods/' + encodeURIComponent(e.target.value), search: params.toString() })}
+      className="max-w-full rounded-sm border bg-background px-2 py-2 text-sm font-medium hover:border-accent"
+    >
+      {[...neighborhoods].sort((a, b) => a.name.localeCompare(b.name)).map(item => (
+        <option key={item.id} value={item.slug}>{item.name}</option>
+      ))}
+    </select>
   );
 }

@@ -16,7 +16,7 @@ import { SettingsLayout } from '@/components/settings/SettingsLayout';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from '@/lib/navigation';
 
 const AccountSettings = () => {
   const { user, signOut } = useAuth();

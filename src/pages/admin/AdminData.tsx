@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '@/lib/navigation';
 import { formatDistanceToNow, format } from 'date-fns';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -57,7 +57,6 @@ const AdminData = () => {
 
   const isAnyLoading = operations.fetchRss.isPending || 
     operations.processArticles.isPending || 
-    operations.fetchCrime.isPending ||
     operations.fetchWeather.isPending ||
     operations.fetchCityEvents.isPending ||
     operations.fetchEventbrite.isPending ||
@@ -326,19 +325,9 @@ const AdminData = () => {
                     </span>
                   </div>
                 </div>
-                <Button 
-                  size="sm" 
-                  className="w-full"
-                  variant="outline"
-                  onClick={() => operations.fetchCrime.mutate()}
-                  disabled={operations.fetchCrime.isPending}
-                >
-                  {operations.fetchCrime.isPending ? (
-                    <Loader2 className="w-4 h-4 mr-1 animate-spin" />
-                  ) : (
-                    <RefreshCw className="w-4 h-4 mr-1" />
-                  )}
-                  Fetch Crime Data
+                {!crimeStats.data?.lastSync && <p className="text-sm mb-3">No sourced incident feed is available. Sample reports are excluded.</p>}
+                <Button asChild size="sm" className="w-full" variant="outline">
+                  <a href="https://transparency.jaxsheriff.org/" target="_blank" rel="noopener noreferrer">Open JSO portal</a>
                 </Button>
               </>
             )}
@@ -362,7 +351,7 @@ const AdminData = () => {
                   <div className="flex justify-between">
                     <span className="text-sm text-slate-500">Current</span>
                     <span className="font-semibold">
-                      {weatherStats.data?.currentTemp ? `${weatherStats.data.currentTemp}°F` : 'N/A'}
+                      {weatherStats.data?.currentTemp != null ? `${weatherStats.data.currentTemp}°F` : 'N/A'}
                     </span>
                   </div>
                   <div className="flex justify-between">

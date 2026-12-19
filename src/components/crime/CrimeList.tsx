@@ -1,4 +1,3 @@
-import { formatDistanceToNow } from 'date-fns';
 import { AlertTriangle, Package, HelpCircle, MapPin, Clock } from 'lucide-react';
 import { CrimeIncident } from '@/hooks/useCrimeData';
 import { cn } from '@/lib/utils';
@@ -73,8 +72,7 @@ export function CrimeList({
   if (incidents.length === 0) {
     return (
       <div className={cn('text-center py-12', className)}>
-        <div className="text-4xl mb-3">🔍</div>
-        <h3 className="font-semibold text-card-foreground mb-1">No incidents found</h3>
+        <h3 className="font-semibold text-card-foreground mb-1">No sourced reports match these filters</h3>
         <p className="text-sm text-muted-foreground">
           Try adjusting your filters or time period
         </p>
@@ -127,12 +125,12 @@ export function CrimeList({
                   <span className="flex items-center gap-1">
                     <Clock className="w-3 h-3" />
                     {incident.occurred_at 
-                      ? formatDistanceToNow(new Date(incident.occurred_at), { addSuffix: true })
+                      ? new Date(incident.occurred_at).toLocaleString('en-US', { timeZone: 'America/New_York', dateStyle: 'medium', timeStyle: 'short' }) + ' ET'
                       : 'Unknown time'}
                   </span>
                   {incident.zone && (
                     <span className="bg-muted px-2 py-0.5 rounded text-[10px]">
-                      Zone {incident.zone}
+                      {incident.zone}
                     </span>
                   )}
                 </div>

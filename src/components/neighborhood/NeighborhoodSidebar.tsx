@@ -1,135 +1,49 @@
-import { Link } from 'react-router-dom';
-import { Star, Calendar, ChevronRight } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
-import { WeatherWidget } from '@/components/weather/WeatherWidget';
-import { Tables } from '@/integrations/supabase/types';
-import { format, parseISO } from 'date-fns';
+import { Link } from '@/lib/navigation';
+import { ArrowRight, CloudSun, Mail } from 'lucide-react';
+import { useLanguage } from '@/hooks/useLanguage';
+import type { Tables } from '@/integrations/supabase/types';
+import { categoryName } from '@/lib/publicBusiness';
+import { eventDate, eventTime } from '@/lib/eventTime';
 
-interface NeighborhoodSidebarProps {
-  neighborhoodName: string;
+interface Props {
   topBusinesses?: Tables<'businesses'>[];
   upcomingEvents?: Tables<'events'>[];
-  isLoading?: boolean;
 }
 
-export function NeighborhoodSidebar({
-  neighborhoodName,
-  topBusinesses,
-  upcomingEvents,
-  isLoading,
-}: NeighborhoodSidebarProps) {
+export function NeighborhoodSidebar({ topBusinesses, upcomingEvents }: Props) {
+  const { language, t } = useLanguage();
+  const es = language === 'es';
   return (
-    <div className="space-y-6">
-      {/* Weather */}
-      <WeatherWidget variant="full" showForecast={false} />
-
-      {/* Top Businesses */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-lg flex items-center gap-2">
-            <Star className="w-5 h-5 text-accent" />
-            Popular in {neighborhoodName}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {isLoading ? (
-            Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="flex items-center gap-3">
-                <Skeleton className="w-12 h-12 rounded-lg" />
-                <div className="flex-1">
-                  <Skeleton className="h-4 w-24" />
-                  <Skeleton className="h-3 w-16 mt-1" />
-                </div>
-              </div>
-            ))
-          ) : topBusinesses && topBusinesses.length > 0 ? (
-            topBusinesses.slice(0, 3).map((business) => (
-              <Link
-                key={business.id}
-                to={`/businesses/${business.slug}`}
-                className="flex items-center gap-3 group"
-              >
-                <div className="w-12 h-12 rounded-lg overflow-hidden bg-surface flex-shrink-0">
-                  {business.logo_url || business.cover_image_url ? (
-                    <img
-                      src={business.logo_url || business.cover_image_url || ''}
-                      alt={business.name}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center text-xl">
-                      🏢
-                    </div>
-                  )}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-card-foreground group-hover:text-accent transition-colors truncate">
-                    {business.name}
-                  </p>
-                  <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                    {business.rating && (
-                      <>
-                        <Star className="w-3 h-3 fill-warning text-warning" />
-                        <span>{business.rating}</span>
-                      </>
-                    )}
-                    <span className="capitalize">{business.category}</span>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:translate-x-0.5 transition-transform" />
-              </Link>
-            ))
-          ) : (
-            <p className="text-sm text-muted-foreground">No businesses yet</p>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Upcoming Events */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-lg flex items-center gap-2">
-            <Calendar className="w-5 h-5 text-accent" />
-            Next Up
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {isLoading ? (
-            Array.from({ length: 3 }).map((_, i) => (
-              <div key={i}>
-                <Skeleton className="h-4 w-32" />
-                <Skeleton className="h-3 w-24 mt-1" />
-              </div>
-            ))
-          ) : upcomingEvents && upcomingEvents.length > 0 ? (
-            upcomingEvents.slice(0, 3).map((event) => (
-              <Link
-                key={event.id}
-                to={`/events/${event.slug || event.id}`}
-                className="block group"
-              >
-                <p className="text-sm font-medium text-card-foreground group-hover:text-accent transition-colors line-clamp-1">
-                  {event.title}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {format(parseISO(event.start_time), 'EEE, MMM d • h:mm a')}
-                </p>
-              </Link>
-            ))
-          ) : (
-            <p className="text-sm text-muted-foreground">No upcoming events</p>
-          )}
-
-          <Link
-            to="/events"
-            className="inline-flex items-center gap-1 text-sm text-accent hover:text-accent/80 mt-2"
-          >
-            View all events
-            <ChevronRight className="w-4 h-4" />
+    <aside className="min-w-0 space-y-8">
+      {!!upcomingEvents?.length && <section className="border-t-2 border-primary">
+        <h2 className="py-3 font-editorial text-2xl font-bold">{es ? 'Próximos eventos' : 'Coming up nearby'}</h2>
+        {upcomingEvents.map(event => (
+          <Link key={event.id} to={`/events/${encodeURIComponent(event.slug || event.id)}`} className="group block border-t py-3">
+            <span className="text-xs font-semibold text-accent">{eventDate(event.start_time, es)} · {eventTime(event, es)}</span>
+            <h3 className="mt-1 text-base font-semibold leading-tight group-hover:text-accent">{event.title}</h3>
           </Link>
-        </CardContent>
-      </Card>
-    </div>
+        ))}
+      </section>}
+      {!!topBusinesses?.length && <section className="border-t-2 border-primary">
+        <h2 className="py-3 font-editorial text-2xl font-bold">{es ? 'Negocios cercanos' : 'Nearby businesses'}</h2>
+        {topBusinesses.map(place => (
+          <Link key={place.id} to={`/businesses/${encodeURIComponent(place.slug)}`} className="group flex items-center justify-between gap-3 border-t py-3">
+            <div>
+              <h3 className="text-base font-semibold leading-snug group-hover:text-accent">{place.name}</h3>
+              <span className="text-sm text-muted-foreground">{categoryName(place.category, es)}</span>
+            </div>
+            <ArrowRight className="size-4 shrink-0 text-accent" />
+          </Link>
+        ))}
+      </section>}
+      <div className="divide-y border-y">
+        <Link to="/weather" className="flex items-center gap-3 py-4 text-sm font-semibold hover:text-accent">
+          <CloudSun className="size-5 text-accent" />{t.weather.viewForecast}
+        </Link>
+        <Link to="/newsletter" className="flex items-center gap-3 py-4 text-sm font-semibold hover:text-accent">
+          <Mail className="size-5 text-accent" />{es ? 'Recibe el boletín' : 'Get the newsletter'}
+        </Link>
+      </div>
+    </aside>
   );
 }

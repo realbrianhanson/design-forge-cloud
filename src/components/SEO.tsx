@@ -1,5 +1,3 @@
-import { Helmet } from 'react-helmet-async';
-
 export interface SEOProps {
   title?: string;
   description?: string;
@@ -18,7 +16,7 @@ export interface SEOProps {
 
 const DEFAULT_TITLE = '904News - Jacksonville News, Events & Community';
 const DEFAULT_DESCRIPTION = 'Your source for Jacksonville local news, events, business directory, and community. Stay connected with the 904.';
-const DEFAULT_IMAGE = 'https://904news.com/og-default.svg';
+const DEFAULT_IMAGE = 'https://904news.com/og-default.png';
 const SITE_NAME = '904News';
 const SITE_URL = 'https://904news.com';
 
@@ -33,20 +31,20 @@ export const SEO = ({
   noindex = false,
 }: SEOProps) => {
   const pageTitle = title ? `${title} | ${SITE_NAME}` : DEFAULT_TITLE;
-  const pageDescription = description.length > 160 ? description.substring(0, 157) + '...' : description;
+  const pageDescription = description.length > 160 ? description.substring(0, 157).replace(/\s+\S*$/, '') + '…' : description;
   const pageUrl = url ? `${SITE_URL}${url}` : SITE_URL;
   const pageImage = image.startsWith('http') ? image : `${SITE_URL}${image}`;
 
   return (
-    <Helmet>
+    <>
       {/* Primary Meta Tags */}
       <title>{pageTitle}</title>
       <meta name="description" content={pageDescription} />
-      {noindex && <meta name="robots" content="noindex, nofollow" />}
-      <link rel="canonical" href={pageUrl} />
+      {noindex && <meta name="robots" content="noindex, follow" />}
+      {(!noindex || url) && <link rel="canonical" href={pageUrl} />}
 
       {/* Open Graph / Facebook */}
-      <meta property="og:type" content={type === 'place' ? 'place' : type} />
+      <meta property="og:type" content={type === 'article' ? 'article' : 'website'} />
       <meta property="og:url" content={pageUrl} />
       <meta property="og:title" content={pageTitle} />
       <meta property="og:description" content={pageDescription} />
@@ -60,7 +58,7 @@ export const SEO = ({
       <meta name="twitter:title" content={pageTitle} />
       <meta name="twitter:description" content={pageDescription} />
       <meta name="twitter:image" content={pageImage} />
-      <meta name="twitter:site" content="@904News" />
+
 
       {/* Article-specific */}
       {article?.publishedTime && (
@@ -74,11 +72,9 @@ export const SEO = ({
 
       {/* Structured Data / JSON-LD */}
       {structuredData && (
-        <script type="application/ld+json">
-          {JSON.stringify(structuredData)}
-        </script>
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, '\\u003c') }} />
       )}
-    </Helmet>
+    </>
   );
 };
 
@@ -91,10 +87,12 @@ export const generateArticleSchema = (article: {
   publishedAt?: string;
   updatedAt?: string;
   author?: string;
+  source?: string;
   url: string;
 }) => ({
   '@context': 'https://schema.org',
-  '@type': 'NewsArticle',
+  '@type': article.source ? 'Article' : 'NewsArticle',
+  isBasedOn: article.source,
   headline: article.title,
   description: article.description || '',
   image: article.image || DEFAULT_IMAGE,
@@ -109,64 +107,12 @@ export const generateArticleSchema = (article: {
     name: SITE_NAME,
     logo: {
       '@type': 'ImageObject',
-      url: `${SITE_URL}/favicon.ico`,
+      url: `${SITE_URL}/mark.svg`,
     },
   },
   mainEntityOfPage: {
     '@type': 'WebPage',
     '@id': `${SITE_URL}${article.url}`,
-  },
-});
-
-export const generateEventSchema = (event: {
-  title: string;
-  description?: string;
-  image?: string;
-  startTime: string;
-  endTime?: string;
-  locationName?: string;
-  locationAddress?: string;
-  priceMin?: number;
-  priceMax?: number;
-  priceType?: string;
-  url: string;
-}) => ({
-  '@context': 'https://schema.org',
-  '@type': 'Event',
-  name: event.title,
-  description: event.description || '',
-  image: event.image || DEFAULT_IMAGE,
-  startDate: event.startTime,
-  endDate: event.endTime || event.startTime,
-  eventStatus: 'https://schema.org/EventScheduled',
-  eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
-  location: {
-    '@type': 'Place',
-    name: event.locationName || 'Jacksonville, FL',
-    address: {
-      '@type': 'PostalAddress',
-      streetAddress: event.locationAddress || '',
-      addressLocality: 'Jacksonville',
-      addressRegion: 'FL',
-      addressCountry: 'US',
-    },
-  },
-  offers: event.priceType === 'free' ? {
-    '@type': 'Offer',
-    price: 0,
-    priceCurrency: 'USD',
-    availability: 'https://schema.org/InStock',
-  } : event.priceMin ? {
-    '@type': 'Offer',
-    lowPrice: event.priceMin,
-    highPrice: event.priceMax || event.priceMin,
-    priceCurrency: 'USD',
-    availability: 'https://schema.org/InStock',
-  } : undefined,
-  organizer: {
-    '@type': 'Organization',
-    name: SITE_NAME,
-    url: SITE_URL,
   },
 });
 
@@ -229,6 +175,14 @@ export const generateWebsiteSchema = () => ({
   name: SITE_NAME,
   url: SITE_URL,
   description: DEFAULT_DESCRIPTION,
+  publisher: {
+    '@type': 'NewsMediaOrganization',
+    '@id': SITE_URL + '/#publisher',
+    name: SITE_NAME, url: SITE_URL,
+    logo: SITE_URL + '/mark.svg',
+    areaServed: { '@type': 'City', name: 'Jacksonville, Florida' },
+    publishingPrinciples: SITE_URL + '/about',
+  },
   potentialAction: {
     '@type': 'SearchAction',
     target: {

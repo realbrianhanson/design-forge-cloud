@@ -1,143 +1,108 @@
-import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
-import { Resend } from "https://esm.sh/resend@2.0.0";
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { checkLink, hasPendingLink, issueLink, linkId, subscriptionKey } from './links.ts';
 
-const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+const headers = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Cache-Control': 'no-store',
 };
+const reply = (status: string, code = 200) => Response.json({ status }, { headers, status: code });
+const isEmail = (value: unknown): value is string =>
+  typeof value === 'string' && value.length <= 254 && /^[a-z0-9_+.'-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(value);
 
-interface EmailRequest {
-  type: 'verification' | 'unsubscribe_confirm';
-  email: string;
-  token: string;
-}
-
-// Hardcoded allowlist of trusted base URLs. The client's baseUrl is IGNORED
-// to prevent attackers from sending phishing emails with attacker-controlled links.
-const SITE_URL = Deno.env.get('SITE_URL') || 'https://904news.com';
-
-const handler = async (req: Request): Promise<Response> => {
-  if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders });
-  }
+Deno.serve(async req => {
+  if (req.method === 'OPTIONS') return new Response(null, { headers });
+  if (req.method !== 'POST') return reply('invalid', 405);
+  if (Number(req.headers.get('content-length')) > 4096) return reply('invalid', 413);
+  const body = await req.json().catch(() => null);
+  const action = body?.action;
+  if (action !== 'verify' && action !== 'unsubscribe' && action !== 'request') return reply('invalid', 400);
+  const secret = Deno.env.get('NEWSLETTER_TOKEN_SECRET');
+  if (!secret || secret.length < 32) return reply('unavailable', 503);
 
   try {
-    const { type, email, token }: EmailRequest = await req.json();
+    const key = await subscriptionKey(secret);
+    const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const table = () => db.from('newsletter_subscribers');
+    const columns = 'id,email,status,verification_token,unsubscribed_at';
 
-    if (!email || !token) {
-      throw new Error('Missing required fields');
+    if (action === 'verify' || action === 'unsubscribe') {
+      const id = linkId(body.token);
+      if (!id) return reply('invalid', 400);
+      const { data: row, error } = await table().select(columns).eq('id', id).maybeSingle();
+      if (error) throw error;
+      if (!row || !await checkLink(key, action, row, body.token)) return reply('invalid', 400);
+      const now = new Date().toISOString();
+      const update = action === 'verify'
+        ? table().update({ status: 'verified', verified_at: now, verification_token: null })
+          .eq('status', 'pending').is('unsubscribed_at', null).eq('verification_token', row.verification_token)
+        : table().update({ status: 'unsubscribed', unsubscribed_at: now, verification_token: null });
+      const { data, error: updateError } = await update.eq('id', id).eq('email', row.email).select('id').maybeSingle();
+      if (updateError) throw updateError;
+      return data ? reply('complete') : reply('invalid', 400);
     }
 
-    // Always use the server-side SITE_URL — never trust client input here
-    const baseUrl = SITE_URL;
-
-
-    let subject: string;
-    let html: string;
-
-    if (type === 'verification') {
-      const verifyUrl = `${baseUrl}/newsletter/verify?token=${token}`;
-      subject = 'Confirm your 904News subscription';
-      html = `
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta charset="utf-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        </head>
-        <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; margin: 0; padding: 0; background-color: #f8fafc;">
-          <div style="max-width: 600px; margin: 0 auto; padding: 40px 20px;">
-            <div style="background: white; border-radius: 16px; padding: 40px; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
-              <div style="text-align: center; margin-bottom: 32px;">
-                <h1 style="color: #0f766e; font-size: 28px; margin: 0;">904NEWS</h1>
-                <p style="color: #64748b; margin-top: 8px;">Jacksonville's Community News</p>
-              </div>
-              
-              <h2 style="color: #1e293b; font-size: 24px; text-align: center; margin-bottom: 16px;">
-                Confirm Your Subscription
-              </h2>
-              
-              <p style="color: #475569; font-size: 16px; line-height: 1.6; text-align: center;">
-                Thanks for signing up for 904News! Click the button below to confirm your email and start receiving Jacksonville's top stories.
-              </p>
-              
-              <div style="text-align: center; margin: 32px 0;">
-                <a href="${verifyUrl}" style="display: inline-block; background: #0f766e; color: white; text-decoration: none; padding: 14px 32px; border-radius: 8px; font-weight: 600; font-size: 16px;">
-                  Confirm Subscription
-                </a>
-              </div>
-              
-              <p style="color: #94a3b8; font-size: 14px; text-align: center;">
-                If you didn't sign up for 904News, you can safely ignore this email.
-              </p>
-              
-              <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 32px 0;">
-              
-              <p style="color: #94a3b8; font-size: 12px; text-align: center;">
-                If the button doesn't work, copy and paste this link:<br>
-                <a href="${verifyUrl}" style="color: #0f766e; word-break: break-all;">${verifyUrl}</a>
-              </p>
-            </div>
-          </div>
-        </body>
-        </html>
-      `;
-    } else {
-      subject = 'You have been unsubscribed from 904News';
-      html = `
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta charset="utf-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        </head>
-        <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; margin: 0; padding: 0; background-color: #f8fafc;">
-          <div style="max-width: 600px; margin: 0 auto; padding: 40px 20px;">
-            <div style="background: white; border-radius: 16px; padding: 40px; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
-              <div style="text-align: center; margin-bottom: 32px;">
-                <h1 style="color: #0f766e; font-size: 28px; margin: 0;">904NEWS</h1>
-              </div>
-              
-              <h2 style="color: #1e293b; font-size: 24px; text-align: center; margin-bottom: 16px;">
-                We're Sorry to See You Go
-              </h2>
-              
-              <p style="color: #475569; font-size: 16px; line-height: 1.6; text-align: center;">
-                You have been successfully unsubscribed from 904News emails. You won't receive any more newsletters from us.
-              </p>
-              
-              <p style="color: #475569; font-size: 16px; line-height: 1.6; text-align: center; margin-top: 24px;">
-                Changed your mind? You can always <a href="${baseUrl}/newsletter" style="color: #0f766e;">resubscribe</a> anytime.
-              </p>
-            </div>
-          </div>
-        </body>
-        </html>
-      `;
+    // Only request a link for an existing, pending signup. No client-supplied
+    // tokens, sender, destination URL, subject or HTML are used in the email.
+    if (!isEmail(body.address)) return reply('invalid', 400);
+    const sender = Deno.env.get('NEWSLETTER_FROM');
+    const apiKey = Deno.env.get('RESEND_API_KEY');
+    const site = new URL(Deno.env.get('SITE_URL') || 'https://904news.com');
+    if (!isEmail(sender) || /@resend\.dev$/i.test(sender) || !apiKey || site.protocol !== 'https:') {
+      return reply('unavailable', 503);
     }
+    const { data: row, error } = await table().select(columns).eq('email', body.address.toLowerCase())
+      .eq('status', 'pending').is('unsubscribed_at', null).maybeSingle();
+    if (error) throw error;
+    if (!row) return reply('unchanged');
+    if (hasPendingLink(row.verification_token)) return reply('recent');
 
-    const emailResponse = await resend.emails.send({
-      from: "904News <onboarding@resend.dev>",
-      to: [email],
-      subject,
-      html,
+    // Claim this send atomically. A second submission cannot invalidate an
+    // unexpired link or cause another email within the 24-hour window.
+    const nonce = 'v2:' + Date.now() + ':' + crypto.randomUUID();
+    const claim = table().update({ verification_token: nonce })
+      .eq('id', row.id).eq('email', row.email).eq('status', 'pending').is('unsubscribed_at', null);
+    const previous = row.verification_token;
+    const { data: subscriber, error: claimError } = await (previous === null
+      ? claim.is('verification_token', null)
+      : claim.eq('verification_token', previous)).select(columns).maybeSingle();
+    if (claimError) throw claimError;
+    if (!subscriber) return reply('unchanged');
+
+    const verify = site.origin + '/newsletter/verify#token=' + await issueLink(key, 'verify', subscriber);
+    const unsubscribe = site.origin + '/newsletter/unsubscribe#token=' + await issueLink(key, 'unsubscribe', subscriber);
+    const es = body.language === 'es';
+    const subject = es ? 'Confirma tu solicitud de 904News' : 'Confirm your 904News request';
+    const intro = es
+      ? 'Confirma tu correo en las próximas 24 horas para recibir los boletines que elegiste cuando estén disponibles.'
+      : 'Confirm your email within 24 hours to receive the newsletters you chose when they launch.';
+    const confirm = es ? 'Confirmar correo' : 'Confirm email';
+    const optOut = es ? 'Cancelar la solicitud o darme de baja' : 'Cancel this request or unsubscribe';
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json', 'Idempotency-Key': nonce },
+      body: JSON.stringify({
+        from: '904News <' + sender + '>', to: [subscriber.email], subject,
+        text: [intro, confirm, verify, optOut, unsubscribe].join('\n\n'),
+        html: `<div style="max-width:540px;margin:auto;color:#14202b;font:17px/1.5 Arial,sans-serif">
+          <h1 style="font:700 40px Georgia,serif"><span style="color:#036e66">904</span>News</h1>
+          <p>${intro}</p><p><a href="${verify}" style="color:#036e66">${confirm}</a></p>
+          <p><a href="${unsubscribe}" style="color:#465259;font-size:14px">${optOut}</a></p></div>`,
+      }),
+      signal: AbortSignal.timeout(10000),
     });
-
-    console.log("Email sent successfully:", emailResponse);
-
-    return new Response(JSON.stringify({ success: true }), {
-      status: 200,
-      headers: { "Content-Type": "application/json", ...corsHeaders },
-    });
-  } catch (error: any) {
-    console.error("Error sending email:", error);
-    return new Response(
-      JSON.stringify({ error: error.message }),
-      { status: 500, headers: { "Content-Type": "application/json", ...corsHeaders } }
-    );
+    if (!response.ok) {
+      // Release only our own reservation after a definite rejection.
+      await table().update({ verification_token: null }).eq('id', row.id).eq('verification_token', nonce);
+      return reply('unavailable', 502);
+    }
+    const receipt = await response.json();
+    return receipt?.id ? reply('sent') : reply('unavailable', 502);
+  } catch {
+    // Do not expose subscriber addresses, request tokens or provider details.
+    return reply('unavailable', 503);
   }
-};
-
-serve(handler);
+});

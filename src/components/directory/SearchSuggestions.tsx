@@ -1,3 +1,4 @@
+import { useLanguage } from '@/hooks/useLanguage';
 import { Search } from 'lucide-react';
 
 interface SearchSuggestionsProps {
@@ -9,12 +10,13 @@ export const SearchSuggestions = ({
   suggestions,
   onSuggestionClick,
 }: SearchSuggestionsProps) => {
+  const es = useLanguage().language === 'es';
   if (suggestions.length === 0) return null;
 
   return (
     <div className="bg-card border border-border rounded-lg p-4 mt-4">
       <p className="text-sm text-muted-foreground mb-2">
-        Did you mean...?
+        {es ? 'En otras zonas y categorías' : 'Matches outside these filters'}
       </p>
       <div className="flex flex-wrap gap-2">
         {suggestions.map((suggestion, index) => (

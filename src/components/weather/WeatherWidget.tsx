@@ -1,17 +1,94 @@
-import { Link } from 'react-router-dom';
-import { Cloud, Droplets, Wind, AlertTriangle, ExternalLink, ChevronRight } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Link } from '@/lib/navigation';
+import { AlertTriangle, ArrowRight, ArrowUpRight, ChevronDown, Cloud, CloudFog, CloudLightning, CloudMoon, CloudRain, CloudSnow, CloudSun, Droplet, Moon, Sun, Wind } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Badge } from '@/components/ui/badge';
-import { 
-  useCurrentWeather, 
-  useWeatherForecast, 
-  useWeatherAlerts,
-  getWeatherEmoji,
-  getAlertStyles,
-  WeatherForecast 
-} from '@/hooks/useWeather';
-import { format, parseISO } from 'date-fns';
+import { useLanguage } from '@/hooks/useLanguage';
+import { useCurrentWeather, useWeatherForecast, useWeatherAlerts, type WeatherAlert, type WeatherForecast } from '@/hooks/useWeather';
+import { cn } from '@/lib/utils';
+
+const timeZone = 'America/New_York';
+const localTime = (iso: string, es: boolean) => new Date(iso).toLocaleString(es ? 'es-US' : 'en-US', {
+  timeZone, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+});
+
+function skyIcon(text: string | null, night: boolean) {
+  if (/storm|thunder/i.test(text ?? '')) return CloudLightning;
+  if (/snow|sleet|flurr/i.test(text ?? '')) return CloudSnow;
+  if (/rain|shower|drizzle/i.test(text ?? '')) return CloudRain;
+  if (/fog|mist|haze/i.test(text ?? '')) return CloudFog;
+  if (/partly|few cloud/i.test(text ?? '')) return night ? CloudMoon : CloudSun;
+  if (/sunny|clear|fair/i.test(text ?? '')) return night ? Moon : Sun;
+  if (/wind/i.test(text ?? '')) return Wind;
+  return Cloud;
+}
+
+export function AlertNotice({ alert }: { alert: WeatherAlert }) {
+  const es = useLanguage().language === 'es';
+  if (!alert.expires_at || Date.parse(alert.expires_at) <= Date.now()) return null;
+  const severe = alert.severity === 'extreme' || alert.severity === 'severe';
+  return (
+    <section className={cn('border-l-4 px-5 py-4', severe ? 'border-red-800 bg-red-50' : 'border-amber-600 bg-amber-50')}>
+      <h2 className="font-bold flex items-center gap-2 text-lg">
+        <AlertTriangle size={20} className="shrink-0" />{alert.event}
+      </h2>
+      <p className="text-sm text-foreground mt-2">{alert.headline || alert.areas?.join(', ')}</p>
+      {alert.instruction && <p className="text-sm text-foreground mt-2">{alert.instruction}</p>}
+      <div className="text-sm mt-3 font-semibold">{es ? 'Vence' : 'Expires'} {localTime(alert.expires_at, es)}</div>
+      {alert.description && (
+        <details className="mt-3">
+          <summary className="text-sm cursor-pointer font-semibold hover:underline">{es ? 'Texto del aviso' : 'Read the bulletin'}</summary>
+          <p className="text-sm text-foreground mt-2 whitespace-pre-line">{alert.description}</p>
+        </details>
+      )}
+    </section>
+  );
+}
+
+function ForecastRows({ forecast, es }: { forecast: WeatherForecast[]; es: boolean }) {
+  const days = [...new Set(forecast.map(f => f.forecast_date))];
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone }).format(new Date());
+  return (
+    <div className="divide-y border-b">
+      {days.map(day => {
+        const periods = forecast.filter(f => f.forecast_date === day);
+        const first = periods[0];
+        const Sky = skyIcon(first.conditions, !first.is_daytime);
+        const label = day === today ? (es ? 'Hoy' : 'Today')
+          : new Date(day + 'T12:00:00Z').toLocaleDateString(es ? 'es-US' : 'en-US', { timeZone, weekday: 'short', day: 'numeric' });
+        return (
+          <details key={day} className="group">
+            <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden flex items-center gap-2 sm:gap-4 py-4 hover:text-accent">
+              <span className="font-semibold text-sm sm:text-base w-[58px] sm:w-20 shrink-0 capitalize">{label}</span>
+              <Sky className="size-6 shrink-0 text-accent" strokeWidth={1.6} aria-hidden="true" />
+              <span className="flex-1 min-w-0 text-sm sm:text-base leading-snug">
+                {first.conditions ?? first.period_name}
+                {!!first.precipitation_chance && (
+                  <span className="flex gap-1 items-center text-xs text-accent mt-1"><Droplet size={12} />{first.precipitation_chance}%</span>
+                )}
+              </span>
+              <span className="font-semibold whitespace-nowrap tabular-nums text-sm sm:text-base">
+                {periods.map((period, i) => (
+                  <span key={period.id} className={period.is_daytime ? '' : 'text-muted-foreground font-normal'}>
+                    {i > 0 && ' / '}{period.temperature == null ? '—' : period.temperature + '°'}
+                    {periods.length === 1 && !period.is_daytime && <Moon className="inline ml-1" size={12} aria-label={es ? 'Noche' : 'Night'} />}
+                  </span>
+                ))}
+              </span>
+              <ChevronDown size={17} className="shrink-0 group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <div className="space-y-3 pb-5">
+              {periods.map(period => (
+                <div key={period.id}>
+                  <p className="text-sm font-semibold text-foreground">{period.period_name} · {period.temperature == null ? '—' : period.temperature + '°' + (period.temperature_unit || 'F')}</p>
+                  <p className="text-[15px]">{period.detailed_forecast ?? period.conditions}</p>
+                </div>
+              ))}
+            </div>
+          </details>
+        );
+      })}
+    </div>
+  );
+}
 
 interface WeatherWidgetProps {
   variant?: 'compact' | 'full' | 'hero';
@@ -19,457 +96,95 @@ interface WeatherWidgetProps {
   showAlerts?: boolean;
 }
 
-export function WeatherWidget({ 
-  variant = 'full', 
-  showForecast = variant !== 'compact',
-  showAlerts = true 
-}: WeatherWidgetProps) {
-  const { data: current, isLoading: loadingCurrent } = useCurrentWeather();
-  const { data: forecast, isLoading: loadingForecast } = useWeatherForecast('jacksonville', variant === 'hero' ? 14 : 10);
-  const { data: alerts } = useWeatherAlerts();
+export function WeatherWidget({ variant = 'full', showForecast = variant !== 'compact', showAlerts = true }: WeatherWidgetProps) {
+  const es = useLanguage().language === 'es';
+  const weather = useCurrentWeather();
+  const forecast = useWeatherForecast('jacksonville', variant === 'hero' ? 14 : 10);
+  const alerts = useWeatherAlerts();
+  const current = weather.data;
+  const fresh = current?.updated_at && Math.abs(Date.now() - Date.parse(current.updated_at)) < 3 * 3600000;
+  const title = es ? 'Clima de Jacksonville' : 'Jacksonville weather';
+  const Sky = skyIcon(current?.conditions ?? null, !!current?.conditions_icon?.includes('/night/'));
+  const showTemp = fresh && current?.temperature_f != null;
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone }).format(new Date());
+  const periods = forecast.data?.filter(f =>
+    f.forecast_date >= today && f.created_at && Date.now() - Date.parse(f.created_at) < 18 * 3600000) ?? [];
+  const active = alerts.data?.filter(alert => alert.expires_at && Date.parse(alert.expires_at) > Date.now()) ?? [];
 
-  if (loadingCurrent) {
-    return <WeatherSkeleton variant={variant} />;
-  }
-
-  if (!current) {
-    return null;
-  }
-
-  // Get daytime forecasts for 5-day view
-  const dailyForecasts = forecast?.filter(f => f.is_daytime).slice(0, variant === 'hero' ? 7 : 5) || [];
-
-  if (variant === 'compact') {
+  if (variant !== 'hero') {
     return (
-      <CompactWeather 
-        current={current} 
-        alerts={showAlerts ? alerts : undefined}
-      />
-    );
-  }
-
-  if (variant === 'hero') {
-    return (
-      <HeroWeather 
-        current={current} 
-        forecast={forecast || []}
-        dailyForecasts={dailyForecasts}
-        alerts={showAlerts ? alerts : undefined}
-      />
+      <section className={variant === 'full' ? 'border-t-2 border-primary pt-4' : ''}>
+        <Link to="/weather" className="flex gap-2 items-center hover:text-accent">
+          {showTemp && <Sky className="text-accent shrink-0" size={20} />}
+          <strong className="text-sm">{showTemp ? current.temperature_f + '°F · ' + (current.conditions || title) : title}</strong>
+          {showAlerts && active.length > 0 && <AlertTriangle size={16} className="text-red-800" />}
+          <ArrowRight size={16} className="ml-auto shrink-0" />
+        </Link>
+        {showForecast && periods.length > 0 && <ForecastRows forecast={periods} es={es} />}
+      </section>
     );
   }
 
   return (
-    <FullWeather 
-      current={current} 
-      dailyForecasts={showForecast ? dailyForecasts : []}
-      alerts={showAlerts ? alerts : undefined}
-    />
-  );
-}
+    <div className="space-y-8">
+      {showAlerts && <div id="alerts" className="space-y-3 scroll-mt-36">
+        {active.map(alert => <AlertNotice key={alert.id} alert={alert} />)}
+        {alerts.isError && <p role="status">{es ? 'No se pudieron cargar los avisos.' : 'We couldn’t load the local alerts.'}</p>}
+        <a href="https://www.weather.gov/jax/" target="_blank" rel="noopener noreferrer" className="text-accent font-semibold text-sm inline-flex items-center gap-1 hover:underline">
+          {es ? 'Consultar avisos oficiales del NWS' : 'Check official warnings at NWS Jacksonville'} <ArrowUpRight size={16} />
+        </a>
+      </div>}
 
-// Compact variant for header
-function CompactWeather({ 
-  current, 
-  alerts 
-}: { 
-  current: any; 
-  alerts?: any[] 
-}) {
-  const hasAlerts = alerts && alerts.length > 0;
-  
-  return (
-    <Link 
-      to="/weather" 
-      className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 transition-colors group"
-    >
-      <span className="text-xl" aria-hidden="true">
-        {getWeatherEmoji(current.conditions)}
-      </span>
-      <span className="font-semibold text-foreground">
-        {current.temperature_f}°F
-      </span>
-      <span className="text-muted-foreground text-sm hidden sm:inline">
-        {current.conditions}
-      </span>
-      {hasAlerts && (
-        <AlertTriangle className="w-4 h-4 text-warning animate-pulse-subtle" />
-      )}
-      <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:translate-x-0.5 transition-transform" />
-    </Link>
-  );
-}
-
-// Full variant for sidebar
-function FullWeather({ 
-  current, 
-  dailyForecasts,
-  alerts 
-}: { 
-  current: any; 
-  dailyForecasts: WeatherForecast[];
-  alerts?: any[] 
-}) {
-  return (
-    <Card className="bg-card shadow-card overflow-hidden">
-      <CardHeader className="pb-3">
-        <CardTitle className="flex items-center justify-between text-lg">
-          <span className="flex items-center gap-2">
-            <Cloud className="w-5 h-5 text-accent" />
-            Jacksonville Weather
-          </span>
-          <Link to="/weather" className="text-sm text-accent hover:text-accent/80 font-normal">
-            Full Forecast →
-          </Link>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {/* Active Alerts */}
-        {alerts && alerts.length > 0 && (
-          <AlertBanner alerts={alerts} />
-        )}
-
-        {/* Current Conditions */}
-        <div className="flex items-start justify-between">
-          <div>
-            <div className="flex items-center gap-3">
-              <span className="text-5xl">{getWeatherEmoji(current.conditions)}</span>
-              <div>
-                <p className="text-4xl font-semibold text-foreground">
-                  {current.temperature_f}°
-                </p>
-                <p className="text-muted-foreground">
-                  {current.conditions}
-                </p>
+      {weather.isLoading ? <Skeleton className="h-64" /> : showTemp ? (
+        <section className="bg-primary rounded-sm text-white p-5 sm:p-8">
+          <div className="flex gap-3 items-center justify-between mb-6">
+            <div>
+              <div className="text-6xl sm:text-8xl font-semibold tracking-tighter">
+                {current.temperature_f}°<span className="align-top text-3xl sm:text-4xl font-normal">F</span>
               </div>
+              {current.conditions && <div className="font-editorial text-[26px] sm:text-4xl leading-tight mt-2">{current.conditions}</div>}
             </div>
+            <Sky aria-hidden="true" strokeWidth={1.2} className="size-20 sm:size-28 text-teal-200 shrink-0" />
           </div>
-          <div className="text-right text-sm text-muted-foreground space-y-1">
-            <p className="flex items-center gap-1 justify-end">
-              Feels like {current.feels_like_f}°
-            </p>
-            <p className="flex items-center gap-1 justify-end">
-              <Droplets className="w-3 h-3" />
-              {current.humidity}%
-            </p>
-            <p className="flex items-center gap-1 justify-end">
-              <Wind className="w-3 h-3" />
-              {current.wind_direction} {current.wind_speed}
-            </p>
+          <dl className="grid grid-cols-[1fr_1fr_1.35fr] sm:grid-cols-3 gap-3 border-y border-white/25 py-4">
+            {[
+              [es ? 'Sensación' : 'Feels like', current.feels_like_f != null ? current.feels_like_f + '°' : '—'],
+              [es ? 'Humedad' : 'Humidity', current.humidity != null ? current.humidity + '%' : '—'],
+              [es ? 'Viento' : 'Wind', current.wind_speed ? [current.wind_direction, current.wind_speed].filter(Boolean).join(' ') : '—'],
+            ].map(([name, value]) => (
+              <div key={name}>
+                <dt className="text-xs sm:text-sm text-white/80">{name}</dt>
+                <dd className="font-semibold mt-1 text-[15px] sm:text-xl">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="mt-4 text-xs sm:text-sm text-white/80">
+            KJAX · {es ? 'Actualizado' : 'Updated'} {localTime(current.updated_at!, es)}
           </div>
-        </div>
-
-        {/* 5-Day Forecast */}
-        {dailyForecasts.length > 0 && (
-          <div className="border-t border-border pt-4">
-            <div className="grid grid-cols-5 gap-2 text-center">
-              {dailyForecasts.map((day) => (
-                <ForecastDay key={day.id} forecast={day} />
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Last Updated */}
-        {current.updated_at && (
-          <p className="text-xs text-muted-foreground text-center pt-2">
-            Updated {format(parseISO(current.updated_at), 'h:mm a')}
-          </p>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-// Hero variant for weather page
-function HeroWeather({ 
-  current, 
-  forecast,
-  dailyForecasts,
-  alerts 
-}: { 
-  current: any;
-  forecast: WeatherForecast[];
-  dailyForecasts: WeatherForecast[];
-  alerts?: any[] 
-}) {
-  // Get hourly forecast (next 12 periods)
-  const hourlyForecast = forecast.slice(0, 12);
-
-  return (
-    <div className="space-y-6">
-      {/* Alerts Section */}
-      {alerts && alerts.length > 0 && (
-        <div className="space-y-3">
-          {alerts.map((alert) => (
-            <AlertCard key={alert.id} alert={alert} />
-          ))}
+        </section>
+      ) : (
+        <div className="bg-muted py-6 px-5" role="status">
+          <p>{es ? 'No hay observaciones recientes.' : 'A recent station reading is unavailable.'}</p>
+          <button className="mt-3 font-semibold text-accent text-sm hover:underline" disabled={weather.isFetching} onClick={() => weather.refetch()}>
+            {es ? 'Reintentar' : 'Try again'}
+          </button>
         </div>
       )}
 
-      {/* Main Current Weather Card */}
-      <Card className="bg-gradient-to-br from-accent/10 to-accent/5 border-accent/20 overflow-hidden relative">
-        <div className="absolute inset-0 opacity-5">
-          <div className="weather-pattern" />
-        </div>
-        <CardContent className="pt-8 pb-6 relative">
-          <div className="flex flex-col md:flex-row items-center justify-between gap-6">
-            <div className="flex items-center gap-6">
-              <span className="text-8xl md:text-9xl animate-bounce-subtle">
-                {getWeatherEmoji(current.conditions)}
-              </span>
-              <div>
-                <p className="text-6xl md:text-7xl font-bold text-foreground">
-                  {current.temperature_f}°F
-                </p>
-                <p className="text-xl md:text-2xl text-muted-foreground mt-1">
-                  {current.conditions}
-                </p>
-                <p className="text-muted-foreground">
-                  Jacksonville, FL
-                </p>
-              </div>
-            </div>
-            
-            <div className="grid grid-cols-2 gap-4 md:gap-6 text-center md:text-right">
-              <div className="bg-background/60 rounded-lg p-3">
-                <p className="text-sm text-muted-foreground">Feels Like</p>
-                <p className="text-2xl font-semibold text-foreground">
-                  {current.feels_like_f}°
-                </p>
-              </div>
-              <div className="bg-background/60 rounded-lg p-3">
-                <p className="text-sm text-muted-foreground">Humidity</p>
-                <p className="text-2xl font-semibold text-foreground flex items-center justify-center md:justify-end gap-1">
-                  <Droplets className="w-5 h-5 text-accent" />
-                  {current.humidity}%
-                </p>
-              </div>
-              <div className="bg-background/60 rounded-lg p-3 col-span-2">
-                <p className="text-sm text-muted-foreground">Wind</p>
-                <p className="text-2xl font-semibold text-foreground flex items-center justify-center md:justify-end gap-1">
-                  <Wind className="w-5 h-5 text-accent" />
-                  {current.wind_direction} {current.wind_speed}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {current.updated_at && (
-            <p className="text-sm text-muted-foreground mt-6 text-center">
-              Last updated: {format(parseISO(current.updated_at), 'EEEE, MMMM d, yyyy \'at\' h:mm a')}
-            </p>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Hourly Forecast */}
-      {hourlyForecast.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Hourly Forecast</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-hide">
-              {hourlyForecast.map((period) => (
-                <div 
-                  key={period.id} 
-                  className="flex-shrink-0 text-center p-3 rounded-lg bg-secondary/50 min-w-[80px]"
-                >
-                  <p className="text-xs text-muted-foreground mb-1">
-                    {period.period_name.split(' ').slice(0, 2).join(' ')}
-                  </p>
-                  <span className="text-2xl block mb-1">
-                    {getWeatherEmoji(period.conditions)}
-                  </span>
-                  <p className="font-semibold text-foreground">
-                    {period.temperature}°
-                  </p>
-                  {period.precipitation_chance !== null && period.precipitation_chance > 0 && (
-                    <p className="text-xs text-accent">
-                      {period.precipitation_chance}%
-                    </p>
-                  )}
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* 7-Day Forecast */}
-      {dailyForecasts.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">7-Day Forecast</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {dailyForecasts.map((day, index) => {
-                // Find the corresponding night period
-                const nightPeriod = forecast.find(
-                  f => f.forecast_date === day.forecast_date && !f.is_daytime
-                );
-                
-                return (
-                  <div 
-                    key={day.id} 
-                    className={`flex items-center gap-4 py-3 ${
-                      index !== dailyForecasts.length - 1 ? 'border-b border-border' : ''
-                    }`}
-                  >
-                    <p className="w-24 font-medium text-foreground">
-                      {index === 0 ? 'Today' : day.period_name.split(' ')[0]}
-                    </p>
-                    <span className="text-2xl w-10 text-center">
-                      {getWeatherEmoji(day.conditions)}
-                    </span>
-                    <div className="flex-1">
-                      <p className="text-foreground">{day.conditions}</p>
-                      {day.precipitation_chance !== null && day.precipitation_chance > 0 && (
-                        <p className="text-sm text-accent flex items-center gap-1">
-                          <Droplets className="w-3 h-3" />
-                          {day.precipitation_chance}% chance of rain
-                        </p>
-                      )}
-                    </div>
-                    <div className="text-right">
-                      <span className="font-semibold text-foreground">
-                        {day.temperature}°
-                      </span>
-                      {nightPeriod && (
-                        <span className="text-muted-foreground ml-2">
-                          / {nightPeriod.temperature}°
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </CardContent>
-        </Card>
+      {showForecast && (
+        <section>
+          <h2 className="font-editorial text-3xl tracking-tight border-b-2 border-primary pb-3">
+            {es ? 'Pronóstico diario' : 'Daily forecast'}
+          </h2>
+          {forecast.isLoading ? <Skeleton className="h-48 mt-4" />
+            : periods.length > 0 ? <ForecastRows forecast={periods} es={es} />
+              : <p role="status" className="mt-4">{es ? 'Pronóstico no disponible.' : 'A recent forecast is unavailable.'}</p>}
+          <a href="https://forecast.weather.gov/MapClick.php?lat=30.3322&lon=-81.6557" target="_blank" rel="noopener noreferrer"
+            className="mt-5 inline-flex items-center gap-1 text-accent text-sm font-semibold hover:underline">
+            {es ? 'Pronóstico completo del NWS' : 'Full National Weather Service forecast'} <ArrowUpRight size={16} />
+          </a>
+        </section>
       )}
     </div>
-  );
-}
-
-// Forecast day component
-function ForecastDay({ forecast }: { forecast: WeatherForecast }) {
-  const dayName = forecast.period_name.split(' ')[0];
-  
-  return (
-    <div className="flex flex-col items-center gap-1">
-      <p className="text-xs text-muted-foreground font-medium">
-        {dayName.slice(0, 3)}
-      </p>
-      <span className="text-xl">{getWeatherEmoji(forecast.conditions)}</span>
-      <p className="text-sm font-medium text-foreground">
-        {forecast.temperature}°
-      </p>
-      {forecast.precipitation_chance !== null && forecast.precipitation_chance > 0 && (
-        <p className="text-xs text-accent">
-          {forecast.precipitation_chance}%
-        </p>
-      )}
-    </div>
-  );
-}
-
-// Alert banner for sidebar widget
-function AlertBanner({ alerts }: { alerts: any[] }) {
-  const alert = alerts[0]; // Show most severe
-  const styles = getAlertStyles(alert.severity);
-  
-  return (
-    <Link 
-      to="/weather#alerts"
-      className={`block ${styles.bg} ${styles.text} rounded-lg p-3 ${
-        alert.severity === 'extreme' ? 'animate-pulse-subtle' : ''
-      }`}
-    >
-      <div className="flex items-center gap-2">
-        <AlertTriangle className="w-4 h-4 flex-shrink-0" />
-        <p className="font-medium text-sm line-clamp-1">{alert.event}</p>
-      </div>
-      {alerts.length > 1 && (
-        <p className="text-xs mt-1 opacity-90">
-          +{alerts.length - 1} more alert{alerts.length > 2 ? 's' : ''}
-        </p>
-      )}
-    </Link>
-  );
-}
-
-// Full alert card for hero/page view
-function AlertCard({ alert }: { alert: any }) {
-  const styles = getAlertStyles(alert.severity);
-  
-  return (
-    <Card className={`${styles.bg} ${styles.text} border-0 ${
-      alert.severity === 'extreme' ? 'animate-pulse-subtle' : ''
-    }`}>
-      <CardContent className="py-4">
-        <div className="flex items-start gap-3">
-          <AlertTriangle className="w-6 h-6 flex-shrink-0 mt-0.5" />
-          <div className="flex-1">
-            <div className="flex items-center gap-2 mb-1">
-              <h3 className="font-bold text-lg">{alert.event}</h3>
-              <Badge variant="outline" className={`${styles.text} border-current`}>
-                {alert.severity}
-              </Badge>
-            </div>
-            {alert.headline && (
-              <p className="font-medium mb-2">{alert.headline}</p>
-            )}
-            {alert.instruction && (
-              <p className="text-sm opacity-90 mb-2">{alert.instruction}</p>
-            )}
-            <div className="flex items-center gap-4 text-sm opacity-80">
-              {alert.effective_at && (
-                <span>Effective: {format(parseISO(alert.effective_at), 'MMM d, h:mm a')}</span>
-              )}
-              {alert.expires_at && (
-                <span>Expires: {format(parseISO(alert.expires_at), 'MMM d, h:mm a')}</span>
-              )}
-            </div>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-// Loading skeleton
-function WeatherSkeleton({ variant }: { variant: string }) {
-  if (variant === 'compact') {
-    return (
-      <div className="flex items-center gap-2 px-3 py-1.5">
-        <Skeleton className="w-6 h-6 rounded-full" />
-        <Skeleton className="w-12 h-5" />
-      </div>
-    );
-  }
-
-  return (
-    <Card>
-      <CardHeader>
-        <Skeleton className="h-6 w-40" />
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="flex items-center gap-4">
-          <Skeleton className="w-16 h-16 rounded-full" />
-          <div>
-            <Skeleton className="h-10 w-24 mb-2" />
-            <Skeleton className="h-4 w-32" />
-          </div>
-        </div>
-        <div className="grid grid-cols-5 gap-2">
-          {[...Array(5)].map((_, i) => (
-            <Skeleton key={i} className="h-20" />
-          ))}
-        </div>
-      </CardContent>
-    </Card>
   );
 }

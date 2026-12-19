@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import type { Tables } from '@/integrations/supabase/types';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -151,8 +152,8 @@ const AdminNewsletter = () => {
     }
   };
 
-  const getPreferences = (subscriber: any) => {
-    const prefs = [];
+  const getPreferences = (subscriber: Tables<'newsletter_subscribers'>) => {
+    const prefs: string[] = [];
     if (subscriber.daily_digest) prefs.push('Daily');
     if (subscriber.weekly_newsletter) prefs.push('Weekly');
     if (subscriber.breaking_news) prefs.push('Breaking');

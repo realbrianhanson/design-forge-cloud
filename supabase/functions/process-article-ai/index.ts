@@ -34,6 +34,15 @@ serve(async (req) => {
     
     const supabase = createClient(SUPABASE_URL!, SUPABASE_SERVICE_ROLE_KEY!);
     
+    const token = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '');
+    const user = token ? (await supabase.auth.getUser(token)).data.user : null;
+    const allowed = user && (await supabase.rpc('has_role', { _user_id: user.id, _role: 'admin' })).data === true;
+    if (!allowed) {
+      return new Response(JSON.stringify({ error: 'Admin access required' }), {
+        status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
     // Handle batch processing action
     if (action === 'process_pending') {
       const { data: pendingArticles, error: fetchError } = await supabase

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" fill="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#9bdbd8"/><stop offset=".6" stop-color="#ffebc6"/></linearGradient>
+    <linearGradient id="water" x2="0" y2="1"><stop stop-color="#579e9f"/><stop offset="1" stop-color="#085f67"/></linearGradient>
+    <path id="tower" d="M-22 419V124H22V419M-19 145L20 190L-20 235L20 280L-20 325L20 370M19 145L-20 190L20 235L-20 280L20 325L-20 370M-26 129H26M-26 142H26M-26 325H26"/>
+    <path id="bird" d="M-17 -6Q-7 -9 0 0Q6 -9 18 -6" stroke="#195765" stroke-width="3" stroke-linecap="round"/>
+  </defs>
+  <rect width="1000" height="600" fill="url(#sky)"/>
+  <circle cx="685" cy="246" r="112" fill="#ffad69"/>
+  <g stroke="#ffefd6" stroke-width="7" stroke-linecap="round"><path d="M0 150H173M120 135H230M744 211H891M624 253H688M765 228H855M287 247H369"/></g>
+  <g fill="#80b6b2"><path d="M0 430V227H85V320H256V299H375V364H540V350H700V305H900V250H1000V430Z"/></g>
+  <path fill="#427f87" d="M0 430V320H95V249H111V223H121V204H124V223H134V249H145V289H195V187L202 174H247L255 186V367H278V256H309V279H337V356H441V307H493V383H664V375H778V352H843V234H913V365H927V281H983V350H1000V430Z"/>
+  <path stroke="#94bcb6" stroke-width="38" stroke-dasharray="3 7" d="M225 196V334M877 245V350"/>
+  <g stroke="#124e62" stroke-width="7" fill="none">
+    <use href="#tower" x="408"/><use href="#tower" x="748"/>
+    <path d="M-10 396L397 328H752L1010 373M-10 411L397 343H752L1010 388M146 376V424M307 354V424M899 373V424" stroke-width="9"/>
+    <path d="M429 193H727V219H429ZM432 219L455 194L481 219L509 194L536 219L563 194L590 219L617 194L644 219L671 194L698 219L724 194" stroke-width="5"/>
+    <path d="M433 149V330M723 149V330M369 330L385 155M787 330L771 155" stroke-width="4"/>
+  </g>
+  <path fill="#103d51" d="M0 410H1000V434H0Z"/>
+  <path fill="url(#water)" d="M0 423H1000V600H0Z"/>
+  <path d="M544 433H807L584 443L773 449L610 459L742 468L529 478L759 483L618 491L793 498L558 511L708 523" stroke="#ffc18a" stroke-width="7" opacity=".68"/>
+  <path d="M10 443H380M65 462H435M772 456H960M310 483H465M786 520H940M80 541H537M613 567H860M70 585H392" stroke="#8bceca" stroke-width="6" stroke-linecap="round"/>
+  <use href="#bird" x="546" y="102"/><use href="#bird" x="504" y="127"/><use href="#bird" x="597" y="116"/>
+</svg>

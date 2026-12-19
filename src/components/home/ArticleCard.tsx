@@ -1,393 +1,105 @@
-import { Link } from 'react-router-dom';
-import { MessageCircle } from 'lucide-react';
-import { Tables } from '@/integrations/supabase/types';
+import { Link } from '@/lib/navigation';
+import { StoryImage } from '@/components/StoryImage';
+import { SaveStory } from '@/components/article/SaveStory';
 import { Skeleton } from '@/components/ui/skeleton';
-import { SourceLink } from '@/components/article/SourceBadge';
-import { getCategoryStyles, formatTimeAgo, formatCategoryDisplay } from '@/lib/articleUtils';
+import { useLanguage } from '@/hooks/useLanguage';
+import type { StoryPreview } from '@/hooks/useSavedStories';
+import { cleanStoryText, storyCategory, storyDate } from '@/lib/storyPresentation';
 import { cn } from '@/lib/utils';
 
 type ArticleVariant = 'featured' | 'standard' | 'horizontal' | 'compact';
 
 interface ArticleCardProps {
-  article: Tables<'articles'>;
+  article: StoryPreview;
   variant?: ArticleVariant;
   showImage?: boolean;
   showExcerpt?: boolean;
   className?: string;
+  deviceOnly?: boolean;
 }
 
-export const ArticleCard = ({ 
-  article, 
-  variant = 'standard',
-  showImage = true,
-  showExcerpt = true,
-  className 
-}: ArticleCardProps) => {
-  const categoryStyles = getCategoryStyles(article.category);
-  const timeAgo = formatTimeAgo(article.published_at || article.created_at || new Date());
-  const articleUrl = `/news/${article.slug || article.id}`;
-
-  if (variant === 'featured') {
-    return <FeaturedCard article={article} categoryStyles={categoryStyles} timeAgo={timeAgo} className={className} />;
-  }
-
-  if (variant === 'horizontal') {
-    return <HorizontalCard article={article} categoryStyles={categoryStyles} timeAgo={timeAgo} showImage={showImage} showExcerpt={showExcerpt} className={className} />;
-  }
-
-  if (variant === 'compact') {
-    return <CompactCard article={article} timeAgo={timeAgo} className={className} />;
-  }
-
-  return <StandardCard article={article} categoryStyles={categoryStyles} timeAgo={timeAgo} showImage={showImage} showExcerpt={showExcerpt} className={className} />;
+const layouts = {
+  featured: 'grid gap-5 lg:grid-cols-[55%_1fr] lg:items-center lg:gap-8',
+  standard: 'flex flex-col gap-3.5',
+  horizontal: 'flex items-start gap-3 sm:gap-6',
+  compact: 'flex items-start gap-3',
+};
+const photos = {
+  featured: 'aspect-[16/10]',
+  standard: 'aspect-[16/10]',
+  horizontal: 'order-last aspect-square w-[28%] sm:order-first sm:aspect-[4/3] sm:w-[32%] sm:max-w-60',
+  compact: 'order-last size-16',
+};
+const headlines = {
+  featured: 'text-3xl md:text-[2.65rem] leading-[1.08]',
+  standard: 'text-[1.36rem] leading-[1.16]',
+  horizontal: 'text-[1.24rem] leading-[1.14] sm:text-[1.65rem]',
+  compact: 'text-[1.14rem] leading-[1.2]',
 };
 
-// FEATURED VARIANT
-const FeaturedCard = ({ 
-  article, 
-  categoryStyles, 
-  timeAgo,
-  className 
-}: { 
-  article: Tables<'articles'>; 
-  categoryStyles: { bg: string; text: string }; 
-  timeAgo: string;
-  className?: string;
-}) => {
+export function ArticleCard({
+  article, variant = 'standard', showImage = true, showExcerpt = true, className, deviceOnly,
+}: ArticleCardProps) {
+  const { language } = useLanguage();
+  const compact = variant === 'compact';
+  const title = cleanStoryText(article.title);
+  const excerpt = cleanStoryText(article.excerpt);
+  const date = article.published_at || article.created_at;
+  const when = storyDate(date, language);
   return (
-    <Link 
-      to={`/news/${article.slug || article.id}`}
-      className={cn("group block", className)}
-    >
-      <div className="flex flex-col lg:flex-row gap-6 lg:gap-0">
-        {/* Image - 55% on desktop */}
-        <div className="lg:w-[55%]">
-          <div className="aspect-[16/10] overflow-hidden rounded-xl bg-surface">
-            {article.image_url ? (
-              <img 
-                src={article.image_url} 
-                alt={article.title}
-                loading="eager"
-                decoding="async"
-                fetchPriority="high"
-                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-              />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center text-muted-foreground bg-muted">
-                <span className="text-6xl">📰</span>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Content - 45% on desktop */}
-        <div className="lg:w-[45%] lg:pl-8 flex flex-col justify-center">
-          <span className={cn(
-            "inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wide w-fit",
-            categoryStyles.bg,
-            categoryStyles.text
-          )}>
-            {formatCategoryDisplay(article.category)}
-          </span>
-          
-          <h2 className="text-3xl md:text-4xl font-bold text-primary leading-tight mt-3 group-hover:text-accent transition-colors">
-            {article.title}
-          </h2>
-          
-          {article.excerpt && (
-            <p className="text-lg text-muted-foreground mt-4 line-clamp-3 leading-relaxed">
-              {article.excerpt}
-            </p>
-          )}
-          
-          <div className="flex items-center gap-4 text-sm text-muted-foreground mt-6">
-            <SourceLink 
-              sourceName={article.source_name}
-              sourceUrl={article.source_url}
-            />
-            <span>•</span>
-            <span>{timeAgo}</span>
-            {article.comment_count !== null && article.comment_count > 0 && (
-              <>
-                <span>•</span>
-                <span className="flex items-center gap-1">
-                  <MessageCircle className="w-4 h-4" />
-                  {article.comment_count}
-                </span>
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-    </Link>
-  );
-};
-
-// STANDARD VARIANT (Grid Card)
-const StandardCard = ({ 
-  article, 
-  categoryStyles, 
-  timeAgo,
-  showImage,
-  showExcerpt,
-  className 
-}: { 
-  article: Tables<'articles'>; 
-  categoryStyles: { bg: string; text: string }; 
-  timeAgo: string;
-  showImage: boolean;
-  showExcerpt: boolean;
-  className?: string;
-}) => {
-  return (
-    <Link 
-      to={`/news/${article.slug || article.id}`}
-      className={cn(
-        "group block bg-card rounded-xl shadow-card hover:shadow-card-hover transition-all duration-200 overflow-hidden",
-        className
-      )}
-    >
+    <article className={cn('relative isolate min-w-0', layouts[variant], className)}>
       {showImage && (
-        <div className="aspect-[16/10] overflow-hidden bg-surface">
-          {article.image_url ? (
-            <img 
-              src={article.image_url} 
-              alt={article.title}
-              loading="lazy"
-              decoding="async"
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-            />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center text-muted-foreground">
-              <span className="text-4xl">📰</span>
-            </div>
-          )}
+        <div className={cn('shrink-0 overflow-hidden rounded-sm bg-muted', photos[variant])}>
+          <StoryImage src={article.image_url} alt="" className="size-full object-cover" />
         </div>
       )}
-      <div className="p-5">
-        <span className={cn(
-          "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium uppercase tracking-wide",
-          categoryStyles.bg,
-          categoryStyles.text
-        )}>
-          {formatCategoryDisplay(article.category)}
-        </span>
-        
-        <h3 className="text-lg font-semibold text-card-foreground line-clamp-2 mt-2 group-hover:text-accent transition-colors">
-          {article.title}
+      <div className="min-w-0 flex-1 break-words">
+        {!compact && (
+          <div className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-accent">
+            {storyCategory(article.category, language)}
+          </div>
+        )}
+        <h3 className={cn('font-editorial font-bold tracking-[-0.018em] text-primary', headlines[variant])}>
+          <Link
+            to={'/news/' + encodeURIComponent(article.slug || article.id)}
+            className="after:absolute after:inset-0 hover:text-accent focus-visible:outline-accent"
+          >
+            {title}
+          </Link>
         </h3>
-        
-        {showExcerpt && article.excerpt && (
-          <p className="text-sm text-muted-foreground mt-2 line-clamp-2">
-            {article.excerpt}
+        {!compact && showExcerpt && excerpt && excerpt !== title && (
+          <p className={cn('mt-2 text-[15px] leading-6 text-muted-foreground',
+            variant === 'horizontal' ? 'hidden sm:line-clamp-2'
+              : variant === 'featured' ? 'line-clamp-3 text-lg' : 'line-clamp-2')}>
+            {excerpt}
           </p>
         )}
-        
-        <div className="flex items-center justify-between mt-4 pt-4 border-t border-border text-xs text-muted-foreground">
-          <SourceLink 
-            sourceName={article.source_name}
-            sourceUrl={article.source_url}
-          />
-          <span>{timeAgo}</span>
-        </div>
-      </div>
-    </Link>
-  );
-};
-
-// HORIZONTAL VARIANT (News Feed List)
-const HorizontalCard = ({ 
-  article, 
-  categoryStyles, 
-  timeAgo,
-  showImage,
-  showExcerpt,
-  className 
-}: { 
-  article: Tables<'articles'>; 
-  categoryStyles: { bg: string; text: string }; 
-  timeAgo: string;
-  showImage: boolean;
-  showExcerpt: boolean;
-  className?: string;
-}) => {
-  return (
-    <Link 
-      to={`/news/${article.slug || article.id}`}
-      className={cn(
-        "group flex flex-col sm:flex-row gap-4 sm:gap-5 p-4 bg-card rounded-xl shadow-card hover:shadow-card-hover transition-all duration-200",
-        className
-      )}
-    >
-      {showImage && (
-        <div className="w-full sm:w-40 md:w-48 h-40 sm:h-28 md:h-32 shrink-0 overflow-hidden rounded-lg bg-surface">
-          {article.image_url ? (
-            <img 
-              src={article.image_url} 
-              alt={article.title}
-              loading="lazy"
-              decoding="async"
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-            />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center text-muted-foreground">
-              <span className="text-3xl">📰</span>
-            </div>
-          )}
-        </div>
-      )}
-      
-      <div className="flex-1 min-w-0">
-        <span className={cn(
-          "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium uppercase tracking-wide",
-          categoryStyles.bg,
-          categoryStyles.text
-        )}>
-          {formatCategoryDisplay(article.category)}
-        </span>
-        
-        <h3 className="text-lg sm:text-xl font-semibold text-card-foreground line-clamp-2 mt-1 group-hover:text-accent transition-colors">
-          {article.title}
-        </h3>
-        
-        {showExcerpt && article.excerpt && (
-          <p className="text-muted-foreground mt-2 line-clamp-2 text-sm sm:text-base">
-            {article.excerpt}
-          </p>
-        )}
-        
-        <div className="flex items-center gap-3 sm:gap-4 mt-3 text-xs sm:text-sm text-muted-foreground">
-          <SourceLink 
-            sourceName={article.source_name}
-            sourceUrl={article.source_url}
-            className="truncate"
-          />
-          <span>•</span>
-          <span>{timeAgo}</span>
-          {article.comment_count !== null && article.comment_count > 0 && (
-            <>
-              <span className="hidden sm:inline">•</span>
-              <span className="hidden sm:flex items-center gap-1">
-                <MessageCircle className="w-3.5 h-3.5" />
-                {article.comment_count}
-              </span>
-            </>
-          )}
-        </div>
-      </div>
-    </Link>
-  );
-};
-
-// COMPACT VARIANT (Sidebar/Trending)
-const CompactCard = ({ 
-  article, 
-  timeAgo,
-  className 
-}: { 
-  article: Tables<'articles'>; 
-  timeAgo: string;
-  className?: string;
-}) => {
-  return (
-    <Link 
-      to={`/news/${article.slug || article.id}`}
-      className={cn(
-        "group flex gap-3 p-2 rounded-lg hover:bg-muted/50 transition-colors",
-        className
-      )}
-    >
-      <div className="w-20 h-20 shrink-0 overflow-hidden rounded-lg bg-surface">
-        {article.image_url ? (
-          <img 
-            src={article.image_url} 
-            alt={article.title}
-            loading="lazy"
-            decoding="async"
-            className="w-full h-full object-cover"
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center text-muted-foreground">
-            <span className="text-2xl">📰</span>
+        <div className={cn('flex items-center justify-between gap-1 text-[12px] text-muted-foreground', compact ? 'mt-2' : 'mt-1')}>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <span className="font-medium">{article.source_name}</span>
+            {when && (
+              <time dateTime={date ?? undefined} className="whitespace-nowrap">
+                {article.source_name && <span aria-hidden className="mr-1.5">·</span>}{when}
+              </time>
+            )}
           </div>
-        )}
+          {!compact && <SaveStory article={article} deviceOnly={deviceOnly} className="-mr-2" />}
+        </div>
       </div>
-      
-      <div className="flex-1 min-w-0">
-        <h4 className="text-sm font-medium text-card-foreground line-clamp-2 group-hover:text-accent transition-colors">
-          {article.title}
-        </h4>
-        <p className="text-xs text-muted-foreground mt-1">
-          {timeAgo}
-        </p>
-      </div>
-    </Link>
+    </article>
   );
-};
+}
 
-// SKELETON VARIANTS
-export const ArticleCardSkeleton = ({ variant = 'standard' }: { variant?: ArticleVariant }) => {
-  if (variant === 'featured') {
-    return (
-      <div className="flex flex-col lg:flex-row gap-6 lg:gap-0">
-        <div className="lg:w-[55%]">
-          <Skeleton className="aspect-[16/10] rounded-xl" />
-        </div>
-        <div className="lg:w-[45%] lg:pl-8 flex flex-col justify-center">
-          <Skeleton className="h-6 w-24 rounded-full" />
-          <Skeleton className="h-10 w-full mt-3" />
-          <Skeleton className="h-10 w-3/4 mt-2" />
-          <Skeleton className="h-6 w-full mt-4" />
-          <Skeleton className="h-6 w-2/3 mt-1" />
-          <Skeleton className="h-4 w-48 mt-6" />
-        </div>
-      </div>
-    );
-  }
-
-  if (variant === 'horizontal') {
-    return (
-      <div className="flex gap-5 p-4 bg-card rounded-xl shadow-card">
-        <Skeleton className="w-48 h-32 shrink-0 rounded-lg" />
-        <div className="flex-1">
-          <Skeleton className="h-5 w-20 rounded-full" />
-          <Skeleton className="h-6 w-full mt-2" />
-          <Skeleton className="h-6 w-3/4 mt-1" />
-          <Skeleton className="h-4 w-full mt-2" />
-          <Skeleton className="h-4 w-40 mt-3" />
-        </div>
-      </div>
-    );
-  }
-
-  if (variant === 'compact') {
-    return (
-      <div className="flex gap-3 p-2">
-        <Skeleton className="w-20 h-20 shrink-0 rounded-lg" />
-        <div className="flex-1">
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-3/4 mt-1" />
-          <Skeleton className="h-3 w-16 mt-2" />
-        </div>
-      </div>
-    );
-  }
-
-  // Standard skeleton
+export function ArticleCardSkeleton({ variant = 'standard' }: { variant?: ArticleVariant }) {
   return (
-    <div className="bg-card rounded-xl shadow-card overflow-hidden">
-      <Skeleton className="aspect-[16/10]" />
-      <div className="p-5">
-        <Skeleton className="h-5 w-16 rounded-full" />
-        <Skeleton className="h-6 w-full mt-2" />
-        <Skeleton className="h-6 w-3/4 mt-1" />
-        <Skeleton className="h-4 w-full mt-2" />
-        <Skeleton className="h-4 w-2/3 mt-1" />
-        <div className="flex items-center justify-between mt-4 pt-4 border-t border-border">
-          <Skeleton className="h-3 w-20" />
-          <Skeleton className="h-3 w-16" />
-        </div>
+    <div className={layouts[variant]} aria-hidden>
+      <Skeleton className={cn('shrink-0 rounded-sm', photos[variant])} />
+      <div className="min-w-0 flex-1 space-y-2">
+        <Skeleton className="h-3 w-1/4" />
+        <Skeleton className="h-6 w-full" />
+        <Skeleton className="h-6 w-3/4" />
+        <Skeleton className="h-3 w-1/2" />
       </div>
     </div>
   );
-};
+}

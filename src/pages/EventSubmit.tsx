@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link } from '@/lib/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Loader2, CheckCircle, ArrowLeft, Calendar } from 'lucide-react';
@@ -7,7 +7,6 @@ import { Layout } from '@/components/layout/Layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import {
@@ -30,9 +29,9 @@ import { ImageUpload } from '@/components/events/ImageUpload';
 import { useAuth } from '@/hooks/useAuth';
 import { useNeighborhoods } from '@/hooks/useNeighborhoods';
 import { supabase } from '@/integrations/supabase/client';
-import { eventSubmissionSchema, EventSubmissionFormData } from '@/lib/eventValidation';
+import { jacksonvilleDay } from '@/lib/eventTime';
+import { eventInstants, eventSubmissionSchema, EventSubmissionFormData } from '@/lib/eventValidation';
 import { toast } from 'sonner';
-import { cn } from '@/lib/utils';
 
 const CATEGORIES = [
   { value: 'music', label: 'Music' },
@@ -96,12 +95,13 @@ const EventSubmit = () => {
       priceMax: undefined,
       ticketUrl: '',
       organizerName: '',
-      contactEmail: '',
-      website: '',
     },
   });
 
   const isVirtual = form.watch('isVirtual');
+  useEffect(() => {
+    form.resetField(isVirtual ? 'ticketUrl' : 'virtualEventUrl');
+  }, [form, isVirtual]);
   const isAllDay = form.watch('isAllDay');
   const priceType = form.watch('priceType');
   const title = form.watch('title');
@@ -124,7 +124,7 @@ const EventSubmit = () => {
   const uploadImage = async (file: File): Promise<string | null> => {
     if (!user) return null;
 
-    const fileExt = file.name.split('.').pop();
+    const fileExt = file.type.split('/')[1];
     const fileName = `${user.id}/${Date.now()}.${fileExt}`;
 
     const { error } = await supabase.storage
@@ -168,19 +168,7 @@ const EventSubmit = () => {
         }
       }
 
-      // Combine date and time
-      const startDateTime = data.isAllDay 
-        ? `${data.startDate}T00:00:00`
-        : `${data.startDate}T${data.startTime || '00:00'}:00`;
-      
-      let endDateTime = null;
-      if (data.endDate) {
-        endDateTime = data.isAllDay
-          ? `${data.endDate}T23:59:59`
-          : `${data.endDate}T${data.endTime || '23:59'}:00`;
-      } else if (data.endTime && !data.isAllDay) {
-        endDateTime = `${data.startDate}T${data.endTime}:00`;
-      }
+      const {start, end} = eventInstants(data);
 
       // Build location address
       const locationAddress = data.isVirtual 
@@ -194,15 +182,15 @@ const EventSubmit = () => {
         description: data.description,
         short_description: data.description.substring(0, 200),
         category: data.category,
-        start_time: startDateTime,
-        end_time: endDateTime,
+        start_time: start!.toISOString(),
+        end_time: end?.toISOString() ?? null,
         location_name: data.isVirtual ? 'Virtual Event' : data.venueName,
         location_address: locationAddress,
         neighborhood_id: data.neighborhoodId || null,
         price_type: data.priceType,
         price_min: data.priceType === 'paid' ? data.priceMin : null,
         price_max: data.priceType === 'paid' ? data.priceMax : null,
-        ticket_url: data.ticketUrl || data.virtualEventUrl || null,
+        ticket_url: (data.isVirtual ? data.virtualEventUrl : data.ticketUrl) || null,
         image_url: imageUrl,
         organizer_name: data.organizerName,
         organizer_id: user.id,
@@ -243,11 +231,11 @@ const EventSubmit = () => {
             <div className="bg-success/10 w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6">
               <CheckCircle className="w-10 h-10 text-success" />
             </div>
-            <h1 className="text-3xl font-bold text-primary mb-3">
-              🎉 Event Submitted!
+            <h1 className="font-editorial text-4xl font-bold text-primary mb-3">
+              Event submitted
             </h1>
             <p className="text-muted-foreground mb-8">
-              We'll review your event and email you within 24 hours. Thank you for sharing with the Jacksonville community!
+              Your listing is pending review. Once approved, it will appear on the Jacksonville events calendar.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <Button onClick={() => { setIsSuccess(false); form.reset(); setImageFile(null); }}>
@@ -278,7 +266,7 @@ const EventSubmit = () => {
 
           {/* Page Header */}
           <div className="mb-8">
-            <h1 className="text-3xl font-bold text-primary">Submit an Event</h1>
+            <h1 className="font-editorial text-4xl font-bold text-primary">Submit an event</h1>
             <p className="text-muted-foreground mt-1">
               Share your event with the Jacksonville community
             </p>
@@ -288,7 +276,7 @@ const EventSubmit = () => {
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
               {/* Basic Information */}
               <section className="space-y-4">
-                <h2 className="text-lg font-semibold text-primary border-b border-border pb-2">
+                <h2 className="font-editorial text-2xl font-bold text-primary border-b border-border pb-2">
                   Basic Information
                 </h2>
 
@@ -367,8 +355,8 @@ const EventSubmit = () => {
 
               {/* Date & Time */}
               <section className="space-y-4">
-                <h2 className="text-lg font-semibold text-primary border-b border-border pb-2">
-                  Date & Time
+                <h2 className="font-editorial text-2xl font-bold text-primary border-b border-border pb-2">
+                  Date & time · Jacksonville (ET)
                 </h2>
 
                 <FormField
@@ -397,7 +385,7 @@ const EventSubmit = () => {
                       <FormItem>
                         <FormLabel>Start Date *</FormLabel>
                         <FormControl>
-                          <Input type="date" {...field} />
+                          <Input type="date" min={jacksonvilleDay()} {...field} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -440,7 +428,7 @@ const EventSubmit = () => {
                       <FormItem>
                         <FormLabel>End Date</FormLabel>
                         <FormControl>
-                          <Input type="date" {...field} />
+                          <Input type="date" min={jacksonvilleDay()} {...field} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -478,7 +466,7 @@ const EventSubmit = () => {
 
               {/* Location */}
               <section className="space-y-4">
-                <h2 className="text-lg font-semibold text-primary border-b border-border pb-2">
+                <h2 className="font-editorial text-2xl font-bold text-primary border-b border-border pb-2">
                   Location
                 </h2>
 
@@ -506,14 +494,15 @@ const EventSubmit = () => {
                     name="virtualEventUrl"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Event URL *</FormLabel>
+                        <FormLabel>Public event or registration URL *</FormLabel>
                         <FormControl>
                           <Input 
-                            placeholder="https://zoom.us/..." 
+                            placeholder="https://example.com/register"
                             type="url"
                             {...field} 
                           />
                         </FormControl>
+                        <FormDescription>Anyone can see this link after approval. Use a public page and keep private meeting links out of the listing.</FormDescription>
                         <FormMessage />
                       </FormItem>
                     )}
@@ -528,7 +517,7 @@ const EventSubmit = () => {
                           <FormLabel>Venue Name *</FormLabel>
                           <FormControl>
                             <Input 
-                              placeholder="e.g., TIAA Bank Field, Bold Bean Coffee" 
+                              placeholder="Venue or meeting place"
                               {...field} 
                             />
                           </FormControl>
@@ -636,7 +625,7 @@ const EventSubmit = () => {
 
               {/* Tickets & Pricing */}
               <section className="space-y-4">
-                <h2 className="text-lg font-semibold text-primary border-b border-border pb-2">
+                <h2 className="font-editorial text-2xl font-bold text-primary border-b border-border pb-2">
                   Tickets & Pricing
                 </h2>
 
@@ -737,12 +726,13 @@ const EventSubmit = () => {
                   </div>
                 )}
 
+                {!isVirtual && (
                 <FormField
                   control={form.control}
                   name="ticketUrl"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Ticket/Registration URL</FormLabel>
+                      <FormLabel>Website, tickets or registration URL</FormLabel>
                       <FormControl>
                         <Input 
                           placeholder="https://..." 
@@ -757,11 +747,12 @@ const EventSubmit = () => {
                     </FormItem>
                   )}
                 />
+                )}
               </section>
 
               {/* Event Image */}
               <section className="space-y-4">
-                <h2 className="text-lg font-semibold text-primary border-b border-border pb-2">
+                <h2 className="font-editorial text-2xl font-bold text-primary border-b border-border pb-2">
                   Event Image
                 </h2>
 
@@ -773,7 +764,7 @@ const EventSubmit = () => {
 
               {/* Organizer Information */}
               <section className="space-y-4">
-                <h2 className="text-lg font-semibold text-primary border-b border-border pb-2">
+                <h2 className="font-editorial text-2xl font-bold text-primary border-b border-border pb-2">
                   Organizer Information
                 </h2>
 
@@ -791,41 +782,6 @@ const EventSubmit = () => {
                   )}
                 />
 
-                <FormField
-                  control={form.control}
-                  name="contactEmail"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Contact Email</FormLabel>
-                      <FormControl>
-                        <Input 
-                          placeholder="email@example.com" 
-                          type="email"
-                          {...field} 
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="website"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Website</FormLabel>
-                      <FormControl>
-                        <Input 
-                          placeholder="https://..." 
-                          type="url"
-                          {...field} 
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
               </section>
 
               {/* Submit */}
@@ -849,7 +805,7 @@ const EventSubmit = () => {
                   )}
                 </Button>
                 <p className="text-sm text-muted-foreground mt-3">
-                  Events are typically reviewed within 24 hours. You'll receive an email when approved.
+                  Your event will be reviewed before it appears on the calendar.
                 </p>
               </div>
             </form>

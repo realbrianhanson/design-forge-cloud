@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 
 export interface WeatherCurrent {
@@ -46,31 +46,39 @@ export interface WeatherAlert {
   created_at: string | null;
 }
 
-export function useCurrentWeather(location = 'jacksonville') {
-  return useQuery({
+export function currentWeatherOptions(location = 'jacksonville') {
+  return queryOptions({
     queryKey: ['weather', 'current', location],
     queryFn: async () => {
       const { data, error } = await supabase
         .from('weather_current')
         .select('*')
         .eq('location', location)
-        .single();
+        .gte('updated_at', new Date(Date.now() - 3 * 3600000).toISOString())
+        .maybeSingle();
 
       if (error) throw error;
-      return data as WeatherCurrent;
+      return data as WeatherCurrent | null;
     },
-    staleTime: 5 * 60 * 1000, // 5 minutes
+    staleTime: 5 * 60 * 1000,
+    refetchInterval: 5 * 60 * 1000,
   });
 }
 
-export function useWeatherForecast(location = 'jacksonville', limit?: number) {
-  return useQuery({
+export function useCurrentWeather(location = 'jacksonville') {
+  return useQuery(currentWeatherOptions(location));
+}
+
+export function weatherForecastOptions(location = 'jacksonville', limit?: number) {
+  return queryOptions({
     queryKey: ['weather', 'forecast', location, limit],
     queryFn: async () => {
       let query = supabase
         .from('weather_forecast')
         .select('*')
         .eq('location', location)
+        .gte('forecast_date', new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/New_York' }).format(new Date()))
+        .gte('created_at', new Date(Date.now() - 18 * 3600000).toISOString())
         .order('forecast_date', { ascending: true })
         .order('is_daytime', { ascending: false });
 
@@ -83,26 +91,39 @@ export function useWeatherForecast(location = 'jacksonville', limit?: number) {
       if (error) throw error;
       return data as WeatherForecast[];
     },
-    staleTime: 15 * 60 * 1000, // 15 minutes
+    staleTime: 10 * 60 * 1000,
+    refetchInterval: 10 * 60 * 1000,
   });
 }
 
-export function useWeatherAlerts() {
-  return useQuery({
+export function useWeatherForecast(location = 'jacksonville', limit?: number) {
+  return useQuery(weatherForecastOptions(location, limit));
+}
+
+export function weatherAlertsOptions() {
+  return queryOptions({
     queryKey: ['weather', 'alerts'],
     queryFn: async () => {
       const { data, error } = await supabase
         .from('weather_alerts')
         .select('*')
         .eq('status', 'active')
-        .order('severity', { ascending: true })
+        .lte('effective_at', new Date().toISOString())
+        .gt('expires_at', new Date().toISOString())
         .order('effective_at', { ascending: false });
 
       if (error) throw error;
-      return data as WeatherAlert[];
+      const priority: Record<string, number> = { extreme: 4, severe: 3, moderate: 2, minor: 1 };
+      return (data as WeatherAlert[]).sort((a, b) =>
+        (priority[b.severity ?? ''] ?? 0) - (priority[a.severity ?? ''] ?? 0));
     },
-    staleTime: 5 * 60 * 1000, // 5 minutes
+    staleTime: 60 * 1000,
+    refetchInterval: 60 * 1000,
   });
+}
+
+export function useWeatherAlerts() {
+  return useQuery(weatherAlertsOptions());
 }
 
 // Map NWS conditions to emoji icons

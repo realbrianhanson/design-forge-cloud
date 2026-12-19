@@ -13,31 +13,25 @@ interface LanguageContextType {
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [language, setLanguageState] = useState<Language>(() => {
-    // Initialize from localStorage
-    if (typeof window !== 'undefined') {
-      const stored = localStorage.getItem(LANGUAGE_STORAGE_KEY);
-      if (stored === 'en' || stored === 'es') {
-        return stored;
-      }
-    }
-    return 'en';
-  });
-
-  // Persist to localStorage whenever language changes
+  const [language, setLanguageState] = useState<Language>('en');
   useEffect(() => {
-    localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
-    // Update document lang attribute for accessibility
+    try {
+      if (localStorage.getItem(LANGUAGE_STORAGE_KEY) === 'es') setLanguageState('es');
+    } catch { /* Language changes still work for this visit. */ }
+  }, []);
+
+  useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
 
   const setLanguage = useCallback((lang: Language) => {
     setLanguageState(lang);
+    try { localStorage.setItem(LANGUAGE_STORAGE_KEY, lang); } catch { /* Session only. */ }
   }, []);
 
   const toggleLanguage = useCallback(() => {
-    setLanguageState(prev => prev === 'en' ? 'es' : 'en');
-  }, []);
+    setLanguage(language === 'en' ? 'es' : 'en');
+  }, [language, setLanguage]);
 
   const t = translations[language];
 

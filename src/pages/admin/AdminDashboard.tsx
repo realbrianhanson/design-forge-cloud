@@ -20,7 +20,7 @@ import {
   FileText,
   Store
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link } from '@/lib/navigation';
 import { formatDistanceToNow } from 'date-fns';
 
 const AdminDashboard = () => {

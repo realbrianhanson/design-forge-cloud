@@ -1,40 +1,36 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@config "../tailwind.config.ts";
 
-/* 904News Design System
-   Premium editorial aesthetic - Bloomberg meets Airbnb meets Apple News
-   All colors in HSL format
-*/
+/* 904News · Jacksonville, Florida */
 
 @layer base {
   :root {
     /* Core Brand Colors */
     --background: 0 0% 100%;
-    --foreground: 222 35% 17%;
+    --foreground: 210 28% 13%;
 
     /* Surface & Card Colors */
     --card: 0 0% 100%;
-    --card-foreground: 222 35% 17%;
-    --surface: 210 40% 98%;
+    --card-foreground: 210 28% 13%;
+    --surface: 165 15% 97%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 222 35% 17%;
+    --popover-foreground: 210 28% 13%;
 
     /* Primary - Deep Navy */
-    --primary: 222 47% 11%;
+    --primary: 209 36% 12%;
     --primary-foreground: 0 0% 100%;
 
     /* Secondary - Surface Gray */
-    --secondary: 210 40% 98%;
-    --secondary-foreground: 222 35% 17%;
+    --secondary: 165 15% 97%;
+    --secondary-foreground: 210 28% 13%;
 
     /* Muted */
-    --muted: 210 40% 98%;
-    --muted-foreground: 215 16% 47%;
+    --muted: 165 15% 97%;
+    --muted-foreground: 209 10% 38%;
 
     /* Accent - Teal */
-    --accent: 173 83% 32%;
+    --accent: 174 95% 24%;
     --accent-foreground: 0 0% 100%;
 
     /* Semantic Colors */
@@ -46,22 +42,22 @@
     --warning-foreground: 0 0% 100%;
 
     /* Borders & Inputs */
-    --border: 214 32% 91%;
-    --input: 214 32% 91%;
-    --ring: 173 83% 32%;
+    --border: 195 10% 87%;
+    --input: 195 10% 87%;
+    --ring: 174 95% 24%;
 
     /* Border Radius */
-    --radius: 0.5rem;
+    --radius: 0.4rem;
 
     /* Sidebar (keeping for compatibility) */
     --sidebar-background: 0 0% 98%;
-    --sidebar-foreground: 222 35% 17%;
-    --sidebar-primary: 222 47% 11%;
+    --sidebar-foreground: 210 28% 13%;
+    --sidebar-primary: 209 36% 12%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 210 40% 98%;
-    --sidebar-accent-foreground: 222 47% 11%;
-    --sidebar-border: 214 32% 91%;
-    --sidebar-ring: 173 83% 32%;
+    --sidebar-accent: 165 15% 97%;
+    --sidebar-accent-foreground: 209 36% 12%;
+    --sidebar-border: 195 10% 87%;
+    --sidebar-ring: 174 95% 24%;
   }
 }
 
@@ -71,12 +67,12 @@
   }
 
   html {
-    scroll-behavior: smooth;
+    scroll-padding-top: 76px;
   }
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    overflow-wrap: break-word;
   }
 
   /* Typography Hierarchy */
@@ -124,7 +120,7 @@
 
   /* Container */
   .container-news {
-    @apply max-w-7xl mx-auto px-4 sm:px-6 lg:px-8;
+    @apply max-w-[1352px] mx-auto px-4 sm:px-6 lg:px-9;
   }
 
   /* Category Pill */
@@ -227,5 +223,18 @@
 @supports (height: 100dvh) {
   .min-h-screen {
     min-height: 100dvh;
+  }
+}
+
+@layer base {
+  :focus-visible { outline: 3px solid hsl(var(--accent)); outline-offset: 3px; }
+  ::selection { background: #b6eee4; color: #13232f; }
+  a, button { -webkit-tap-highlight-color: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
   }
 }

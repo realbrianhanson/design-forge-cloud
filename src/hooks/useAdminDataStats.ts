@@ -155,14 +155,23 @@ export const useCrimeDataStats = () => {
         supabase
           .from('crime_incidents')
           .select('id', { count: 'exact', head: true })
+          .like('source_url', 'https://%')
+          .or('raw_data->>generated.is.null,raw_data->>generated.eq.false')
+          .lte('occurred_at', new Date().toISOString())
           .gte('created_at', today),
         supabase
           .from('crime_incidents')
           .select('id', { count: 'exact', head: true })
+          .like('source_url', 'https://%')
+          .or('raw_data->>generated.is.null,raw_data->>generated.eq.false')
+          .lte('occurred_at', new Date().toISOString())
           .gte('occurred_at', thirtyDaysAgo),
         supabase
           .from('crime_incidents')
           .select('created_at')
+          .like('source_url', 'https://%')
+          .or('raw_data->>generated.is.null,raw_data->>generated.eq.false')
+          .lte('occurred_at', new Date().toISOString())
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle(),
@@ -188,15 +197,18 @@ export const useWeatherDataStats = () => {
           .from('weather_current')
           .select('*')
           .eq('location', 'jacksonville')
+          .gte('updated_at', new Date(Date.now() - 3 * 3600000).toISOString())
           .maybeSingle(),
         supabase
           .from('weather_alerts')
           .select('id', { count: 'exact', head: true })
+          .lte('effective_at', new Date().toISOString())
+          .gt('expires_at', new Date().toISOString())
           .eq('status', 'active'),
       ]);
 
       return {
-        currentTemp: current.data?.temperature_f || null,
+        currentTemp: current.data?.temperature_f ?? null,
         currentConditions: current.data?.conditions || null,
         activeAlerts: alerts.count || 0,
         lastUpdate: current.data?.updated_at || null,
@@ -379,31 +391,21 @@ export const useDataOperations = () => {
     },
   });
 
-  const fetchCrimeMutation = useMutation({
-    mutationFn: async () => {
-      const response = await supabase.functions.invoke('fetch-crime-data');
-      if (response.error) throw response.error;
-      return response.data;
-    },
-    onSuccess: () => {
-      toast.success('Crime data fetched successfully');
-      queryClient.invalidateQueries({ queryKey: ['admin-crime-stats'] });
-      queryClient.invalidateQueries({ queryKey: ['admin-action-logs'] });
-    },
-    onError: (error) => {
-      toast.error(`Failed to fetch crime data: ${error.message}`);
-    },
-  });
-
   const fetchWeatherMutation = useMutation({
     mutationFn: async () => {
       const response = await supabase.functions.invoke('fetch-weather');
       if (response.error) throw response.error;
+      const results = response.data?.results;
+      const missed = ['current', 'forecast', 'alerts'].filter(key => !results?.[key]?.success);
+      if (missed.length) throw new Error('Unavailable data for ' + missed.join(', '));
       return response.data;
     },
     onSuccess: () => {
       toast.success('Weather data refreshed');
+    },
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-weather-stats'] });
+      queryClient.invalidateQueries({ queryKey: ['weather'] });
     },
     onError: (error) => {
       toast.error(`Failed to refresh weather: ${error.message}`);
@@ -477,7 +479,6 @@ export const useDataOperations = () => {
   return {
     fetchRss: fetchRssMutation,
     processArticles: processArticlesMutation,
-    fetchCrime: fetchCrimeMutation,
     fetchWeather: fetchWeatherMutation,
     fetchCityEvents: fetchCityEventsMutation,
     fetchEventbrite: fetchEventbriteMutation,

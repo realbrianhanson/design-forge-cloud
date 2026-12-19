@@ -1,6 +1,6 @@
 import { Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import logo from '@/assets/logo.png';
+import { Wordmark } from '@/components/layout/Wordmark';
 
 interface LoadingSpinnerProps {
   size?: 'sm' | 'md' | 'lg';
@@ -35,7 +35,7 @@ export function FullPageLoading({ message }: FullPageLoadingProps) {
       <div className="text-center animate-fade-in">
         {/* Logo with pulse */}
         <div className="mb-6 animate-pulse">
-          <img src={logo} alt="904 News" className="h-12 w-auto mx-auto" />
+          <Wordmark />
         </div>
         
         {/* Spinner */}

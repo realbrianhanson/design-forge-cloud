@@ -1,5 +1,6 @@
+import { Wordmark } from '@/components/layout/Wordmark';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '@/lib/navigation';
 import { AlertCircle, CheckCircle, ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -34,11 +35,10 @@ const ForgotPassword = () => {
 
   return (
     <div className="min-h-screen bg-surface flex items-center justify-center p-4">
-      <div className="bg-card rounded-2xl shadow-xl max-w-md w-full p-8">
+      <div className="bg-card rounded-lg border shadow-sm max-w-md w-full p-8">
         {/* Logo */}
         <Link to="/" className="flex items-baseline justify-center gap-0.5">
-          <span className="text-2xl font-bold text-accent">904</span>
-          <span className="text-2xl font-bold text-primary">NEWS</span>
+          <Wordmark />
         </Link>
 
         {isSuccess ? (
@@ -47,7 +47,7 @@ const ForgotPassword = () => {
             <div className="w-16 h-16 bg-success/10 rounded-full flex items-center justify-center mx-auto mb-6">
               <CheckCircle className="w-8 h-8 text-success" />
             </div>
-            <h1 className="text-2xl font-bold text-primary mb-2">Check your email</h1>
+            <h1 className="font-editorial text-3xl font-bold text-primary mb-2">Check your email</h1>
             <p className="text-muted-foreground mb-6">
               We've sent a password reset link to{' '}
               <span className="font-medium text-primary">{email}</span>
@@ -72,7 +72,7 @@ const ForgotPassword = () => {
           /* Form State */
           <>
             <div className="text-center mt-6">
-              <h1 className="text-2xl font-bold text-primary">Reset your password</h1>
+              <h1 className="font-editorial text-3xl font-bold text-primary">Reset your password</h1>
               <p className="text-muted-foreground mt-1">
                 Enter your email and we'll send you a reset link
               </p>

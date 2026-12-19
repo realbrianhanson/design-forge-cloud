@@ -1,426 +1,246 @@
-import { useState, useMemo } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { Plus, Loader2, X, Calendar, List, Map as MapIcon, ChevronDown } from 'lucide-react';
-import { format, isToday, isTomorrow, parseISO, isSameDay } from 'date-fns';
+import { lazy, Suspense, useState } from 'react';
+import { Link, useSearchParams } from '@/lib/navigation';
+import { ArrowUpRight, Bookmark, CalendarDays, Download, List, Map as MapIcon, Plus, Search, SlidersHorizontal, X } from 'lucide-react';
+import { addDays, endOfMonth, format, isSameDay, parseISO, startOfMonth } from 'date-fns';
 import { Layout } from '@/components/layout/Layout';
 import { SEO } from '@/components/SEO';
 import { EventCard, EventCardSkeleton } from '@/components/events/EventCard';
 import { EventCalendarGrid } from '@/components/events/EventCalendarGrid';
-import { EventMapView } from '@/components/events/EventMapView';
 import { FeaturedEventsCarousel } from '@/components/events/FeaturedEventsCarousel';
 import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { 
-  useInfiniteEvents, 
-  useFeaturedEvents, 
-  useCalendarEvents,
-  useEventsForDate,
-  DateFilter 
-} from '@/hooks/useEvents';
+import { useEventListings } from '@/hooks/useEvents';
+import { useLanguage } from '@/hooks/useLanguage';
+import { useSavedStories } from '@/hooks/useSavedStories';
 import { useNeighborhoods } from '@/hooks/useNeighborhoods';
+import { dayKey, easternInstant, getDateRange, localDay, overlaps, EVENT_CATEGORIES, type DateFilter, type EventRow } from '@/lib/eventTime';
+import { eventPicks } from '@/lib/eventPicks';
+import { downloadCalendar } from '@/lib/calendarExport';
 import { cn } from '@/lib/utils';
-import { Tables } from '@/integrations/supabase/types';
 
-const DATE_FILTERS: { value: DateFilter; label: string }[] = [
-  { value: 'all', label: 'All Upcoming' },
-  { value: 'today', label: 'Today' },
-  { value: 'weekend', label: 'This Weekend' },
-  { value: 'week', label: 'This Week' },
-  { value: 'month', label: 'This Month' },
+const EventMapView = lazy(() => import('@/components/events/EventMapView'));
+const filters: [DateFilter, string, string][] = [
+  ['all', 'Upcoming', 'Próximos'], ['today', 'Today', 'Hoy'], ['tomorrow', 'Tomorrow', 'Mañana'],
+  ['weekend', 'This weekend', 'Fin de semana'], ['week', 'This week', 'Esta semana'], ['month', 'This month', 'Este mes'],
 ];
-
-const CATEGORIES = [
-  { value: '', label: 'All Categories' },
-  { value: 'music', label: 'Music' },
-  { value: 'sports', label: 'Sports' },
-  { value: 'family', label: 'Family' },
-  { value: 'food', label: 'Food & Drink' },
-  { value: 'arts', label: 'Arts' },
-  { value: 'community', label: 'Community' },
-  { value: 'business', label: 'Business' },
-  { value: 'nightlife', label: 'Nightlife' },
-  { value: 'government', label: 'Government' },
+const views = [
+  { value:'list', icon: List, en:'List', es:'Lista' },
+  { value:'calendar', icon: CalendarDays, en:'Calendar', es:'Calendario' },
+  { value:'map', icon: MapIcon, en:'Map', es:'Mapa' },
+  { value:'saved', icon: Bookmark, en:'My plans', es:'Mi plan' },
 ];
-
-const PRICE_FILTERS = [
-  { value: '', label: 'All Prices' },
-  { value: 'free', label: 'Free Only' },
-  { value: 'paid', label: 'Paid' },
+const links = [
+  ['City of Jacksonville', 'https://events.jacksonville.gov/all-events/events'],
+  ['Visit Jacksonville', 'https://www.visitjacksonville.com/events/'],
+  ['Jax Events', 'https://www.jaxevents.com/events-tickets/'],
 ];
+const selectClass = 'h-11 min-w-0 rounded-md border bg-background px-2 text-sm';
+const step = 20;
 
-type ViewMode = 'list' | 'calendar' | 'map';
-
-const Events = () => {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [viewMode, setViewMode] = useState<ViewMode>('list');
-  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
-  
-  const dateFilter = (searchParams.get('date') as DateFilter) || 'all';
-  const category = searchParams.get('category') || '';
-  const neighborhoodId = searchParams.get('neighborhood') || '';
-  const priceType = searchParams.get('price') || '';
-
-  const { data: neighborhoods } = useNeighborhoods();
-  const { data: featuredEvents } = useFeaturedEvents(5);
-  const { data: calendarEvents, isLoading: calendarLoading } = useCalendarEvents();
-  const { data: selectedDateEvents } = useEventsForDate(selectedDate);
-  
-  const {
-    data,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-    isLoading,
-  } = useInfiniteEvents({ dateFilter, category, neighborhoodId, priceType }, 20);
-
-  const events = data?.pages.flatMap(page => page.events) ?? [];
-  const totalCount = data?.pages[0]?.totalCount ?? 0;
-
-  const hasActiveFilters = !!(category || neighborhoodId || priceType) || dateFilter !== 'all';
-
-  const updateFilter = (key: string, value: string) => {
-    const newParams = new URLSearchParams(searchParams);
-    if (value) {
-      newParams.set(key, value);
-    } else {
-      newParams.delete(key);
-    }
-    setSearchParams(newParams);
+export default function Events() {
+  const [params, setParams] = useSearchParams();
+  const [limit, setLimit] = useState(step);
+  const [showFilters, setShowFilters] = useState(false);
+  const { language } = useLanguage();
+  const es = language === 'es';
+  const locale = es ? 'es-US' : 'en-US';
+  const { data: areas = [] } = useNeighborhoods();
+  const listings = useEventListings();
+  const saved = useSavedStories(false, 'event');
+  const today = localDay();
+  const view = views.find(v => v.value === params.get('view'))?.value ?? 'list';
+  const planning = view === 'saved';
+  const calendar = view === 'calendar';
+  const date = filters.find(f => f[0] === params.get('date'))?.[0] ?? 'all';
+  const value = (k: string) => params.get(k) === 'all' ? '' : params.get(k) || '';
+  const category = value('category');
+  const neighborhood = value('neighborhood');
+  const price = value('price');
+  const search = params.get('q') || '';
+  const filterCount = [category, neighborhood, price].filter(Boolean).length;
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(value('day')) ? parseISO(value('day')) : null;
+  const selected = calendar && day && day >= today ? day : null;
+  const month = /^\d{4}-\d{2}$/.test(value('month')) ? parseISO(value('month') + '-01') : null;
+  const currentMonth = startOfMonth(selected || (month && month >= startOfMonth(today) ? month : today));
+  const active = !!(category || neighborhood || price || search || selected || !calendar && date !== 'all');
+  const update = (changes: Record<string, string>, replace = false) => {
+    const next = new URLSearchParams(params);
+    Object.entries(changes).forEach(([key, val]) => val ? next.set(key, val) : next.delete(key));
+    setLimit(step);
+    setParams(next, { replace });
   };
 
-  const clearFilters = () => {
-    setSearchParams({});
-    setSelectedDate(null);
-  };
+  const now = new Date();
+  const all = listings.data ?? (listings.isError ? eventPicks : []);
+  const items = all.filter(e => overlaps(e, now));
+  // A saved city listing should remain available when the live feed resumes.
+  const itinerary = [...items, ...eventPicks.filter(e => overlaps(e, now) && !items.some(item => item.id === e.id))]
+    .filter(e => saved.ids.includes(e.id))
+    .sort((a,b) => Date.parse(a.start_time) - Date.parse(b.start_time));
+  const range = getDateRange(calendar ? 'all' : date, now);
+  const area = areas.find(a => a.id === neighborhood || a.slug === neighborhood);
+  const matching = (planning ? itinerary : items).filter(e =>
+    overlaps(e, range.start, range.until)
+    && (!category || category === e.category)
+    && (!price || price === e.price_type)
+    && (!neighborhood || (area && (area.id === e.neighborhood_id || e.area === area.slug)))
+    && (!search || [e.title, e.location_name, e.organizer_name, e.location_address, e.short_description]
+      .join(' ').toLowerCase().includes(search.trim().toLowerCase())));
+  const periodStart = selected || currentMonth;
+  const periodEnd = addDays(selected || endOfMonth(currentMonth), 1);
+  const start = easternInstant(dayKey(periodStart))!;
+  const until = easternInstant(dayKey(periodEnd))!;
+  const results = calendar ? matching.filter(e => overlaps(e, start, until)) : matching;
+  const grouped = new Map<string, EventRow[]>();
+  for (const event of results.slice(0, limit)) {
+    const begins = new Date(event.start_time);
+    const group = dayKey(localDay(begins < range.start ? range.start : begins));
+    if (!grouped.has(group)) grouped.set(group, []);
+    grouped.get(group)!.push(event);
+  }
+  const loading = listings.isLoading || (planning && saved.loading);
+  const clear = () => { setLimit(step); setParams(view === 'list' ? {} : {view}); };
+  const dayLabel = (d: Date) => d.toLocaleDateString(locale, { weekday:'long', month:'long', day:'numeric', year: d.getFullYear() !== today.getFullYear() ? 'numeric' : undefined });
+  const error = listings.isError || (planning && saved.error);
 
-  const handleDateSelect = (date: Date) => {
-    if (selectedDate && isSameDay(date, selectedDate)) {
-      setSelectedDate(null); // Deselect if clicking same date
-    } else {
-      setSelectedDate(date);
-    }
-  };
-
-  // Group events by date for list view
-  const groupedEvents = useMemo(() => {
-    const eventsToGroup = selectedDate && selectedDateEvents 
-      ? selectedDateEvents 
-      : events;
-    
-    const groups: { date: string; label: string; events: Tables<'events'>[] }[] = [];
-    const dateMap: Record<string, Tables<'events'>[]> = {};
-
-    eventsToGroup.forEach(event => {
-      const dateKey = format(parseISO(event.start_time), 'yyyy-MM-dd');
-      if (!dateMap[dateKey]) {
-        dateMap[dateKey] = [];
-      }
-      dateMap[dateKey].push(event);
-    });
-
-    Object.entries(dateMap).forEach(([dateKey, dateEvents]) => {
-      const date = parseISO(dateKey);
-      let label: string;
-      
-      if (isToday(date)) {
-        label = `Today - ${format(date, 'EEEE, MMMM d')}`;
-      } else if (isTomorrow(date)) {
-        label = `Tomorrow - ${format(date, 'EEEE, MMMM d')}`;
-      } else {
-        label = format(date, 'EEEE, MMMM d');
-      }
-
-      groups.push({ date: dateKey, label, events: dateEvents });
-    });
-
-    return groups.sort((a, b) => a.date.localeCompare(b.date));
-  }, [events, selectedDate, selectedDateEvents]);
-
-  const getResultsText = () => {
-    if (selectedDate) {
-      return `${selectedDateEvents?.length || 0} event${(selectedDateEvents?.length || 0) !== 1 ? 's' : ''} on ${format(selectedDate, 'MMMM d, yyyy')}`;
-    }
-    
-    let text = `${totalCount} event${totalCount !== 1 ? 's' : ''}`;
-    
-    if (dateFilter !== 'all') {
-      const dateLabel = DATE_FILTERS.find(f => f.value === dateFilter)?.label.toLowerCase() || '';
-      text += ` ${dateLabel}`;
-    }
-    
-    if (neighborhoodId && neighborhoods) {
-      const neighborhood = neighborhoods.find(n => n.id === neighborhoodId);
-      if (neighborhood) {
-        text += ` in ${neighborhood.name}`;
-      }
-    }
-    
-    return text;
-  };
+  const empty = (
+    <div className="border-y py-10">
+      <h2 className="font-editorial text-2xl font-bold">
+        {active ? (es ? 'Sin coincidencias' : 'No events match these filters') :
+          planning ? (es ? 'Guarda un evento en tu plan' : 'Start a plan with a bookmark') :
+          (es ? 'Sin eventos para estas fechas' : 'No listings for these dates yet')}
+      </h2>
+      {planning && !active && <p className="mt-2 text-sm">{es ? 'Guarda los próximos eventos y descárgalos en tu calendario.' : 'Save upcoming events and download them together for your calendar.'}</p>}
+      {items.length ? (
+        <Button className="mt-4" variant="outline" onClick={() => {setLimit(step); setParams({});}}>
+          {es ? 'Ver todos los eventos' : 'See all events'}
+        </Button>
+      ) : (
+        <Button asChild className="mt-4" variant="outline">
+          <a href="https://events.jacksonville.gov/all-events/events" target="_blank" rel="noopener noreferrer">
+            {es ? 'Abrir calendario municipal' : 'Open the city calendar'} <ArrowUpRight />
+          </a>
+        </Button>
+      )}
+    </div>
+  );
 
   return (
     <Layout>
-      <SEO 
-        title="Jacksonville Events"
-        description="Discover concerts, festivals, sports, family events, and more happening in Jacksonville, FL. Find what to do in the 904."
-        url="/events"
-      />
-      <div className="section-spacing">
-        <div className="container-news">
-          {/* Page Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 md:mb-8">
-            <div>
-              <h1 className="text-2xl md:text-3xl font-bold text-primary">Jacksonville Events</h1>
-              <p className="text-muted-foreground mt-1 text-sm md:text-base">
-                Discover what's happening in the 904
-              </p>
-            </div>
-            <Link to="/events/submit">
-              <Button variant="outline" className="shrink-0 min-h-[44px]">
-                <Plus className="w-4 h-4 mr-2" />
-                Submit an Event
-              </Button>
-            </Link>
+      <SEO title={es ? 'Eventos en Jacksonville' : 'Jacksonville events'} url="/events"
+        description={es ? 'Encuentra actividades locales y guarda tus planes en Jacksonville.' : 'Find concerts, markets, family activities and sports around Jacksonville. Save your picks and add them to your calendar.'} />
+      <div className="container-news py-5 md:py-10">
+        <header className="mb-4 flex flex-wrap items-center justify-between gap-2 sm:mb-6">
+          <div>
+            <h1 className="font-editorial text-4xl font-bold tracking-tight md:text-5xl"><span className="sr-only sm:not-sr-only">{es ? 'Eventos en Jacksonville' : 'Jacksonville events'}</span><span className="sm:hidden" aria-hidden>{es ? 'Eventos' : 'Events'}</span></h1>
+            <p className="mt-2 hidden text-sm sm:block">{es ? 'Todas las horas corresponden a Jacksonville (ET).' : 'All times are local to Jacksonville (ET).'}</p>
           </div>
+          <Button className="h-11" asChild><Link to="/events/submit"><Plus /> <span className="hidden sm:inline">{es ? 'Enviar un evento' : 'Submit an event'}</span><span className="sm:hidden">{es ? 'Enviar' : 'Submit'}</span></Link></Button>
+        </header>
+        {view === 'list' && !active && <FeaturedEventsCarousel events={items.filter(e => e.is_featured).slice(0, 5)} />}
 
-          {/* Featured Events Carousel */}
-          {featuredEvents && featuredEvents.length > 0 && (
-            <div className="mb-8">
-              <FeaturedEventsCarousel events={featuredEvents} />
-            </div>
-          )}
-
-          {/* View Mode Toggle & Filters */}
-          <div className="bg-card rounded-xl shadow-card p-4 mb-6">
-            {/* View Mode Toggle */}
-            <div className="flex items-center justify-between pb-3 mb-3 border-b border-border">
-              <span className="text-sm font-medium text-muted-foreground">View:</span>
-              <ToggleGroup 
-                type="single" 
-                value={viewMode} 
-                onValueChange={(v) => v && setViewMode(v as ViewMode)}
-                className="bg-muted rounded-lg p-1"
-              >
-                <ToggleGroupItem value="list" aria-label="List view" className="px-3 py-1.5 data-[state=on]:bg-background">
-                  <List className="w-4 h-4 mr-1.5" />
-                  List
-                </ToggleGroupItem>
-                <ToggleGroupItem value="calendar" aria-label="Calendar view" className="px-3 py-1.5 data-[state=on]:bg-background">
-                  <Calendar className="w-4 h-4 mr-1.5" />
-                  Calendar
-                </ToggleGroupItem>
-                <ToggleGroupItem value="map" aria-label="Map view" className="px-3 py-1.5 data-[state=on]:bg-background">
-                  <MapIcon className="w-4 h-4 mr-1.5" />
-                  Map
-                </ToggleGroupItem>
-              </ToggleGroup>
-            </div>
-
-            {/* Date Filter Pills - hide in calendar mode */}
-            {viewMode !== 'calendar' && (
-              <div className="flex gap-2 overflow-x-auto pb-3 mb-3 border-b border-border scrollbar-hide snap-x-mandatory -mx-4 px-4 sm:mx-0 sm:px-0">
-                {DATE_FILTERS.map(filter => (
-                  <button
-                    key={filter.value}
-                    onClick={() => {
-                      updateFilter('date', filter.value === 'all' ? '' : filter.value);
-                      setSelectedDate(null);
-                    }}
-                    className={cn(
-                      "px-4 py-2.5 min-h-[44px] rounded-full text-sm font-medium whitespace-nowrap transition-colors snap-start",
-                      dateFilter === filter.value || (filter.value === 'all' && !dateFilter)
-                        ? "bg-primary text-primary-foreground"
-                        : "bg-muted text-muted-foreground hover:bg-muted/80 border border-border"
-                    )}
-                  >
-                    {filter.label}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {/* Dropdown Filters */}
-            <div className="flex flex-col sm:flex-row gap-3">
-              <Select value={category} onValueChange={(v) => updateFilter('category', v)}>
-                <SelectTrigger className="w-full sm:w-[180px] min-h-[44px]">
-                  <SelectValue placeholder="All Categories" />
-                </SelectTrigger>
-                <SelectContent className="bg-background z-50">
-                  {CATEGORIES.map(cat => (
-                    <SelectItem key={cat.value} value={cat.value || 'all'}>
-                      {cat.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <Select value={neighborhoodId} onValueChange={(v) => updateFilter('neighborhood', v)}>
-                <SelectTrigger className="w-full sm:w-[180px] min-h-[44px]">
-                  <SelectValue placeholder="All Neighborhoods" />
-                </SelectTrigger>
-                <SelectContent className="bg-background z-50">
-                  <SelectItem value="all">All Neighborhoods</SelectItem>
-                  {neighborhoods?.map(n => (
-                    <SelectItem key={n.id} value={n.id}>
-                      {n.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <Select value={priceType} onValueChange={(v) => updateFilter('price', v)}>
-                <SelectTrigger className="w-full sm:w-[140px] min-h-[44px]">
-                  <SelectValue placeholder="All Prices" />
-                </SelectTrigger>
-                <SelectContent className="bg-background z-50">
-                  {PRICE_FILTERS.map(p => (
-                    <SelectItem key={p.value} value={p.value || 'all'}>
-                      {p.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+        <nav className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 border-y py-2" aria-label={es ? 'Vista' : 'Event views'}>
+          <div className="flex flex-wrap gap-1">
+            {views.map(({value, icon: Icon, ...label}) =>
+              <button key={value} type="button" aria-pressed={view === value}
+                onClick={() => {
+                  if (view === value) return;
+                  if (value === 'saved') { setParams({view:'saved'}); setLimit(step); return; }
+                  update({view: value === 'list' ? '' : value, day: '', date: value === 'calendar' || date === 'all' ? '' : date});
+                }}
+                className={cn('flex h-11 items-center justify-center gap-1.5 rounded-md px-2 text-sm font-semibold sm:px-4',
+                  view === value ? 'bg-primary text-white' : 'hover:bg-muted')}>
+                <Icon className="hidden size-4 sm:block" /> {label[language]} {value === 'saved' && itinerary.length > 0 && `(${itinerary.length})`}
+              </button>)}
           </div>
+          {!calendar && <div className="flex max-w-full items-center gap-x-4 overflow-x-auto scrollbar-hide">
+            {filters.map(([key, en, spanish]) =>
+              <button key={key} type="button" aria-pressed={key === date}
+                onClick={() => update({date:key === 'all' ? '' : key})}
+                className={cn('min-h-10 shrink-0 text-sm font-semibold hover:text-accent', key === date && 'text-accent underline decoration-2 underline-offset-8')}>
+                {es ? spanish : en}
+              </button>)}
+          </div>}
+        </nav>
 
-          {/* Results Info */}
-          <div className="flex items-center justify-between mb-6">
-            <p className="text-sm text-muted-foreground">
-              Showing {getResultsText()}
-            </p>
-            {(hasActiveFilters || selectedDate) && (
-              <button 
-                onClick={clearFilters}
-                className="text-sm text-accent hover:text-accent/80 flex items-center gap-1 transition-colors"
-              >
-                <X className="w-3 h-3" />
-                Clear filters
-              </button>
-            )}
+        <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] gap-2 md:grid-cols-[1.7fr_1fr_1.2fr_0.85fr]">
+          <label className="flex h-11 min-w-0 items-center gap-2 rounded-md border px-3 focus-within:ring-2 focus-within:ring-accent">
+            <Search className="size-4 shrink-0 text-muted-foreground" />
+            <input type="search" aria-label={es ? 'Buscar eventos' : 'Search events'} placeholder={es ? 'Buscar evento o lugar' : 'Search event or venue'}
+              className="w-full min-w-0 bg-transparent text-base outline-none" value={search}
+              onChange={e => update({q:e.target.value}, true)} />
+          </label>
+          <Button variant="outline" className="h-11 gap-1.5 px-3 md:hidden" aria-expanded={showFilters} aria-controls="event-filters" onClick={() => setShowFilters(!showFilters)}>
+            <SlidersHorizontal />{es ? 'Filtros' : 'Filters'}{filterCount ? ` (${filterCount})` : ''}
+          </Button>
+          <div id="event-filters" className={cn('col-span-2 grid-cols-2 gap-2 md:contents', showFilters ? 'grid' : 'hidden')}>
+            <select aria-label={es ? 'Categoría' : 'Category'} className={selectClass} value={category} onChange={e => update({category:e.target.value})}>
+              <option value="">{es ? 'Categorías' : 'All categories'}</option>
+              {Object.entries(EVENT_CATEGORIES).map(([key, labels]) => <option key={key} value={key}>{labels[es ? 1 : 0]}</option>)}
+            </select>
+            <select aria-label={es ? 'Barrio' : 'Neighborhood'} className={selectClass} value={area?.id || ''} onChange={e => update({neighborhood:e.target.value})}>
+              <option value="">{es ? 'Todos los barrios' : 'All neighborhoods'}</option>
+              {areas.map(n => <option key={n.id} value={n.id}>{n.name}</option>)}
+            </select>
+            <select aria-label={es ? 'Precio' : 'Price'} className={cn(selectClass, 'col-span-2 md:col-span-1')} value={price} onChange={e => update({price:e.target.value})}>
+              <option value="">{es ? 'Precios' : 'All prices'}</option>
+              <option value="free">{es ? 'Gratis' : 'Free'}</option>
+              <option value="paid">{es ? 'De pago' : 'Paid'}</option>
+              <option value="donation">{es ? 'Donación' : 'Donation'}</option>
+            </select>
           </div>
-
-          {/* Content based on view mode */}
-          {viewMode === 'calendar' ? (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* Calendar Grid */}
-              <div className="lg:col-span-2">
-                <EventCalendarGrid
-                  events={calendarEvents || []}
-                  selectedDate={selectedDate}
-                  onDateSelect={handleDateSelect}
-                  isLoading={calendarLoading}
-                />
-              </div>
-
-              {/* Selected Date Events */}
-              <div>
-                <h3 className="text-lg font-semibold text-primary mb-4">
-                  {selectedDate 
-                    ? format(selectedDate, 'EEEE, MMMM d') 
-                    : 'Select a date'}
-                </h3>
-                {selectedDate ? (
-                  selectedDateEvents && selectedDateEvents.length > 0 ? (
-                    <div className="space-y-3">
-                      {selectedDateEvents.map(event => (
-                        <EventCard key={event.id} event={event} variant="compact" />
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="text-center py-8 text-muted-foreground">
-                      <Calendar className="w-12 h-12 mx-auto mb-2 opacity-50" />
-                      <p>No events on this date</p>
-                    </div>
-                  )
-                ) : (
-                  <div className="text-center py-8 text-muted-foreground">
-                    <p>Click a date on the calendar to see events</p>
-                  </div>
-                )}
-              </div>
-            </div>
-          ) : viewMode === 'map' ? (
-            <EventMapView events={events} isLoading={isLoading} />
-          ) : (
-            /* List View */
-            <>
-              {isLoading ? (
-                <div className="space-y-4">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <EventCardSkeleton key={i} />
-                  ))}
-                </div>
-              ) : groupedEvents.length > 0 ? (
-                <div className="space-y-6">
-                  {groupedEvents.map(group => (
-                    <div key={group.date}>
-                      <div className="sticky top-0 z-10 bg-surface py-2 px-4 -mx-4 sm:mx-0 sm:px-0 sm:bg-transparent mb-3">
-                        <h3 className="text-sm font-semibold text-muted-foreground">
-                          {group.label}
-                        </h3>
-                      </div>
-                      <div className="space-y-3">
-                        {group.events.map(event => (
-                          <EventCard key={event.id} event={event} />
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <EmptyState hasFilters={hasActiveFilters} onClearFilters={clearFilters} />
-              )}
-
-              {hasNextPage && !selectedDate && (
-                <div className="flex justify-center mt-8">
-                  <Button
-                    variant="outline"
-                    onClick={() => fetchNextPage()}
-                    disabled={isFetchingNextPage}
-                    className="min-w-[200px]"
-                  >
-                    {isFetchingNextPage ? (
-                      <>
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                        Loading...
-                      </>
-                    ) : (
-                      'Show More Events'
-                    )}
-                  </Button>
-                </div>
-              )}
-            </>
-          )}
         </div>
+
+        {error && <div className="mt-4 flex flex-wrap items-center gap-3 text-sm" role="alert">
+          {es ? 'No pudimos actualizar todas las listas.' : 'Some listings could not be refreshed.'}
+          <button className="font-bold text-accent" onClick={() => {void listings.refetch(); if (saved.error) void saved.retry();}}>{es ? 'Reintentar' : 'Try again'}</button>
+        </div>}
+
+        <div className="my-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm" aria-live="polite">
+            {loading ? (es ? 'Cargando…' : 'Loading events…') :
+              `${results.length} ${es ? 'evento' : 'event'}${results.length === 1 ? '' : 's'}`}
+            {results.some(e => e.source_type === 'curated') && (es ? ' · Selección de calendarios locales' : ' · Picks from local calendars')}
+          </p>
+          {active && <button className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-accent" onClick={clear}>
+            <X className="size-4" />{es ? 'Quitar filtros' : 'Clear filters'}
+          </button>}
+          {planning && results.length > 0 && <Button variant="outline" onClick={() => downloadCalendar(results)}><Download /> {es ? 'Descargar plan' : 'Download calendar'} (.ics)</Button>}
+        </div>
+
+        {loading ? [1,2,3].map(i => <EventCardSkeleton key={i} />) :
+          calendar ? (
+            <div className="grid items-start gap-7 lg:grid-cols-[1.3fr_1fr]">
+              <EventCalendarGrid currentMonth={currentMonth} events={matching} selectedDate={selected}
+                onDateSelect={d => update({day: selected && isSameDay(d, selected) ? '' : dayKey(d), month:format(d, 'yyyy-MM')})}
+                onMonthChange={d => update({day:'', month:format(d, 'yyyy-MM')})} />
+              <section>
+                <h2 className="border-b pb-3 font-editorial text-2xl font-bold">{selected ? dayLabel(selected) : (es ? 'Agenda del mes' : 'Month’s agenda')}</h2>
+                {results.length ? results.map(e => <EventCard key={e.id} event={e} variant="compact" />) : empty}
+              </section>
+            </div>
+          ) : !results.length ? empty :
+          view === 'map' ? <Suspense fallback={<EventCardSkeleton />}><EventMapView events={results} /></Suspense> :
+          <>
+            {Array.from(grouped).map(([key, group]) => (
+              <section key={key} className="mt-5 md:mt-7">
+                <h2 className="border-b-2 border-primary pb-2 font-editorial text-2xl font-bold">
+                  {dayLabel(parseISO(key))}
+                </h2>
+                {group.map(event => <EventCard event={event} key={event.id} showStartDate={dayKey(localDay(event.start_time)) !== key} />)}
+              </section>
+            ))}
+            {results.length > limit && <Button variant="outline" className="mt-6" onClick={() => setLimit(limit + step)}>
+              {es ? 'Ver más eventos' : 'Show more events'}
+            </Button>}
+          </>}
+
+        <aside className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3 border-t pt-5 text-sm">
+          <span className="font-bold">{es ? 'Más calendarios locales' : 'More local calendars'}</span>
+          {links.map(([label, href]) => <a key={href} className="inline-flex items-center gap-1 font-semibold text-accent hover:underline" href={href} target="_blank" rel="noopener noreferrer">
+            {label}<ArrowUpRight className="size-4" />
+          </a>)}
+        </aside>
       </div>
     </Layout>
   );
-};
-
-const EmptyState = ({ hasFilters, onClearFilters }: { hasFilters: boolean; onClearFilters: () => void }) => {
-  return (
-    <div className="text-center py-16">
-      <div className="text-5xl mb-4">📅</div>
-      <h3 className="text-xl font-semibold text-primary mb-2">No events found</h3>
-      <p className="text-muted-foreground max-w-md mx-auto">
-        {hasFilters 
-          ? "No events match your current filters. Try adjusting your search criteria."
-          : "There are no upcoming events at the moment. Check back soon!"}
-      </p>
-      {hasFilters && (
-        <Button variant="outline" onClick={onClearFilters} className="mt-4">
-          Clear all filters
-        </Button>
-      )}
-      <div className="mt-6">
-        <Link to="/events/submit" className="text-accent hover:text-accent/80 text-sm font-medium">
-          Know of an event? Submit it →
-        </Link>
-      </div>
-    </div>
-  );
-};
-
-export default Events;
+}

@@ -1,339 +1,185 @@
-import { useState, useMemo, useCallback } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
-import { Search, Plus, Building2 } from 'lucide-react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from '@/lib/navigation';
+import { Bookmark, List, Map, Plus, Search } from 'lucide-react';
 import { Layout } from '@/components/layout/Layout';
 import { SEO } from '@/components/SEO';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
 import { BusinessCard, BusinessCardSkeleton } from '@/components/directory/BusinessCard';
 import { CategoryTabs } from '@/components/directory/CategoryTabs';
 import { EnhancedFilterBar } from '@/components/directory/EnhancedFilterBar';
 import { SearchSuggestions } from '@/components/directory/SearchSuggestions';
-import { 
-  useBusinessDirectory, 
-  useCategoryCounts, 
-  useHierarchicalCategories,
-  useSearchSuggestions,
-  BusinessFilters 
-} from '@/hooks/useBusinessDirectory';
-import { useNeighborhoods, useNeighborhoodMap } from '@/hooks/useNeighborhoods';
+import { useBusinessDirectory } from '@/hooks/useBusinessDirectory';
+import { useNeighborhoods } from '@/hooks/useNeighborhoods';
+import { useSavedStories } from '@/hooks/useSavedStories';
+import { useAuth } from '@/hooks/useAuth';
+import { useLanguage } from '@/hooks/useLanguage';
+import { cn } from '@/lib/utils';
+import { categoryName, hasLocation } from '@/lib/publicBusiness';
+import { directoryResults } from '@/lib/directoryFilter';
 
-const Businesses = () => {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [searchInput, setSearchInput] = useState(searchParams.get('q') || '');
+const BusinessMap = lazy(() => import('@/components/directory/BusinessMap'));
+const pageSize = 12;
 
-  // Get filter values from URL
-  const filters: BusinessFilters = useMemo(() => ({
-    search: searchParams.get('q') || undefined,
-    category: searchParams.get('category') || undefined,
-    subcategories: searchParams.get('subcategories')?.split(',').filter(Boolean) || [],
-    neighborhood: searchParams.get('neighborhood') || undefined,
-    priceLevel: searchParams.get('price') ? parseInt(searchParams.get('price')!) : undefined,
-    minRating: searchParams.get('rating') ? parseFloat(searchParams.get('rating')!) : undefined,
-    amenities: searchParams.get('amenities')?.split(',').filter(Boolean) || [],
-    sortBy: (searchParams.get('sort') as BusinessFilters['sortBy']) || 'recommended',
-  }), [searchParams]);
-
-  // Data hooks
-  const { data: hierarchicalData, isLoading: categoriesLoading } = useHierarchicalCategories();
-  const { data: neighborhoods = [] } = useNeighborhoods();
-  const { data: categoryCounts = {} } = useCategoryCounts();
-  const neighborhoodMap = useNeighborhoodMap();
-
-  // Search suggestions for "did you mean"
-  const { data: searchSuggestions = [] } = useSearchSuggestions(
-    filters.search || '', 
-    // Only show suggestions when we have a search with no results
-    !!filters.search
+export default function Businesses() {
+  const [params, setParams] = useSearchParams();
+  const { user } = useAuth();
+  const es = useLanguage().language === 'es';
+  const [mapOpen, setMapOpen] = useState<boolean | null>(null);
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const screen = window.matchMedia('(min-width: 1024px)');
+    const onResize = () => setWide(screen.matches);
+    onResize();
+    screen.addEventListener('change', onResize);
+    return () => screen.removeEventListener('change', onResize);
+  }, []);
+  const savedOnly = params.get('saved') === '1';
+  const deviceOnly = savedOnly && !!user && params.get('scope') === 'device';
+  const saved = useSavedStories(deviceOnly, 'business');
+  const directory = useBusinessDirectory();
+  const areas = useNeighborhoods();
+  const listings = useMemo(() => directory.data ?? [], [directory.data]);
+  const neighborhoods = useMemo(() => areas.data ?? [], [areas.data]);
+  const query = params.get('q') || '';
+  const category = params.get('category') || '';
+  const loading = directory.isLoading || (savedOnly && saved.loading) || (params.has('neighborhood') && areas.isLoading);
+  const failed = directory.isError || (savedOnly && saved.error) || (params.has('neighborhood') && areas.isError);
+  const { categories, counts, results, total, area } = useMemo(
+    () => directoryResults(listings, neighborhoods, params, saved.ids), [listings, neighborhoods, params, saved.ids]
   );
+  const page = Math.max(1, Math.floor(Number(params.get('page')) || 1));
+  const visible = results.slice(0, page * pageSize);
+  const canMap = results.some(hasLocation);
+  const showMap = canMap && (mapOpen ?? wide);
+  const title = savedOnly ? (es ? 'Lugares guardados' : 'Saved places')
+    : (es ? 'Directorio de Jacksonville' : 'Jacksonville business directory');
+  const suggestions = !results.length && !savedOnly && query.trim().length > 1
+    ? listings.filter(b => b.name.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 4) : [];
 
-  const {
-    data,
-    isLoading,
-    isFetchingNextPage,
-    hasNextPage,
-    fetchNextPage,
-  } = useBusinessDirectory(filters);
-
-  // Flatten paginated results
-  const businesses = useMemo(() => {
-    return data?.pages.flatMap(page => page.businesses) || [];
-  }, [data]);
-
-  const totalCount = data?.pages[0]?.totalCount || 0;
-
-  // Count active filters
-  const activeFilterCount = useMemo(() => {
-    let count = 0;
-    if (filters.neighborhood) count++;
-    if (filters.priceLevel) count++;
-    if (filters.minRating) count++;
-    if (filters.amenities && filters.amenities.length > 0) count += filters.amenities.length;
-    if (filters.subcategories && filters.subcategories.length > 0) count += filters.subcategories.length;
-    return count;
-  }, [filters]);
-
-  // Update URL params
-  const updateFilter = useCallback((key: string, value: string | string[] | undefined) => {
-    const newParams = new URLSearchParams(searchParams);
-    
-    if (Array.isArray(value)) {
-      if (value.length > 0) {
-        newParams.set(key, value.join(','));
-      } else {
-        newParams.delete(key);
-      }
-    } else if (value && value !== 'all' && value !== 'any') {
-      newParams.set(key, value);
-    } else {
-      newParams.delete(key);
-    }
-    
-    setSearchParams(newParams);
-  }, [searchParams, setSearchParams]);
-
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    updateFilter('q', searchInput);
-  };
-
-  const handleCategorySelect = (category: string) => {
-    updateFilter('category', category);
-    // Clear subcategories when switching parent category
-    updateFilter('subcategories', []);
-  };
-
-  const handleSubcategoryToggle = (subcategory: string) => {
-    const current = filters.subcategories || [];
-    const updated = current.includes(subcategory)
-      ? current.filter(s => s !== subcategory)
-      : [...current, subcategory];
-    updateFilter('subcategories', updated);
-  };
-
-  const handleAmenityToggle = (amenity: string) => {
-    const current = filters.amenities || [];
-    const updated = current.includes(amenity)
-      ? current.filter(a => a !== amenity)
-      : [...current, amenity];
-    updateFilter('amenities', updated);
-  };
-
-  const handleClearFilters = () => {
-    const newParams = new URLSearchParams();
-    // Keep category and search
-    if (filters.category) newParams.set('category', filters.category);
-    if (filters.search) newParams.set('q', filters.search);
-    setSearchParams(newParams);
-  };
-
-  const handleSuggestionClick = (query: string) => {
-    setSearchInput(query);
-    updateFilter('q', query);
-  };
-
-  // Build results text
-  const getResultsText = () => {
-    let text = `Showing ${totalCount} business${totalCount !== 1 ? 'es' : ''}`;
-    
-    if (filters.category) {
-      const category = hierarchicalData?.parents.find(c => c.slug === filters.category);
-      if (category) {
-        text = `${totalCount} ${category.name.toLowerCase()} business${totalCount !== 1 ? 'es' : ''}`;
-      }
-    }
-    
-    if (filters.neighborhood) {
-      const neighborhoodName = neighborhoodMap.get(filters.neighborhood);
-      if (neighborhoodName) {
-        text += ` in ${neighborhoodName}`;
-      }
-    }
-
-    if (filters.search) {
-      text += ` for "${filters.search}"`;
-    }
-
-    return text;
-  };
-
-  const getSeoTitle = () => {
-    if (filters.category) {
-      const category = hierarchicalData?.parents.find(c => c.slug === filters.category);
-      return category ? `${category.name} in Jacksonville` : 'Jacksonville Business Directory';
-    }
-    return 'Jacksonville Business Directory';
-  };
-
-  const getSeoDescription = () => {
-    if (filters.category) {
-      const category = hierarchicalData?.parents.find(c => c.slug === filters.category);
-      return category 
-        ? `Find the best ${category.name.toLowerCase()} businesses in Jacksonville, FL. Browse reviews, hours, and contact info.`
-        : 'Discover local businesses in Jacksonville, FL. Browse restaurants, shops, services, and more.';
-    }
-    return 'Discover local businesses in Jacksonville, FL. Browse restaurants, shops, services, and more. Support local businesses in the 904.';
-  };
-
-  const showSuggestions = totalCount === 0 && searchSuggestions.length > 0 && filters.search;
+  function update(key: string, value: string) {
+    const next = new URLSearchParams(params);
+    if (key === 'category') next.delete('subcategories');
+    if (key === 'saved') next.delete('scope');
+    if (key !== 'page') next.delete('page');
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setParams(next, { replace: key === 'q' || key === 'page' });
+  }
 
   return (
     <Layout>
-      <SEO 
-        title={getSeoTitle()}
-        description={getSeoDescription()}
-        url={filters.category ? `/businesses?category=${filters.category}` : '/businesses'}
-      />
-      <div className="bg-surface min-h-screen">
-        <div className="container-news py-8 md:py-12">
-          {/* Page Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
-            <div>
-              <h1 className="text-3xl md:text-4xl font-bold text-primary mb-2">
-                Jacksonville Business Directory
-              </h1>
-              <p className="text-muted-foreground">
-                Discover and support local businesses in the 904
-              </p>
-            </div>
-            <Link to="/businesses/add">
-              <Button variant="outline" className="gap-2">
-                <Plus className="w-4 h-4" />
-                Add Your Business
-              </Button>
-            </Link>
+      <SEO title={category ? `${categoryName(category, es)} · Jacksonville` : title}
+        description={es ? 'Explora los negocios de Jacksonville por zona, precio y puntuación.' : 'Find places to eat, exercise and shop in Jacksonville. Compare ratings and prices, search by ZIP code and get directions.'}
+        url={category ? `/businesses?category=${encodeURIComponent(category)}` : '/businesses'} noindex={savedOnly || !!query} />
+      <div className="container-news py-7 md:py-10">
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b-2 border-primary pb-5">
+          <h1 className="font-editorial text-4xl font-bold sm:text-5xl">{title}</h1>
+          <div className="flex flex-wrap gap-2">
+            <Button variant={savedOnly ? 'default' : 'outline'} className="h-11" aria-pressed={savedOnly}
+              onClick={() => update('saved', savedOnly ? '' : '1')}>
+              <Bookmark fill={savedOnly ? 'currentColor' : 'none'} />
+              {savedOnly ? (es ? 'Ver todos' : 'All places') : (es ? 'Guardados' : 'Saved places')}
+              {!!saved.ids.length && !savedOnly && <span>({saved.ids.length})</span>}
+            </Button>
+            <Button asChild className="h-11 bg-accent hover:bg-accent/90">
+              <Link to="/businesses/add"><Plus />{es ? 'Añadir negocio' : 'Add a business'}</Link>
+            </Button>
           </div>
-
-          {/* Search Bar */}
-          <form onSubmit={handleSearch} className="mb-8">
-            <div className="relative max-w-2xl mx-auto">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
-              <Input
-                type="text"
-                placeholder="Search restaurants, shops, services..."
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                className="pl-12 pr-4 py-6 text-lg bg-card border-border shadow-sm"
-              />
-              <Button
-                type="submit"
-                className="absolute right-2 top-1/2 -translate-y-1/2 bg-accent hover:bg-accent/90"
-              >
-                Search
-              </Button>
-            </div>
-          </form>
-
-          {/* Category Tabs with Subcategories */}
-          <div className="mb-8">
-            <CategoryTabs
-              hierarchy={hierarchicalData?.hierarchy || []}
-              categoryCounts={categoryCounts}
-              selectedCategory={filters.category || ''}
-              selectedSubcategories={filters.subcategories || []}
-              onCategorySelect={handleCategorySelect}
-              onSubcategoryToggle={handleSubcategoryToggle}
-              isLoading={categoriesLoading}
-            />
-          </div>
-
-          {/* Enhanced Filter Bar */}
-          <div className="mb-6">
-            <EnhancedFilterBar
-              neighborhoods={neighborhoods}
-              selectedNeighborhood={filters.neighborhood || 'all'}
-              onNeighborhoodChange={(value) => updateFilter('neighborhood', value)}
-              selectedPriceLevel={filters.priceLevel?.toString() || 'any'}
-              onPriceLevelChange={(value) => updateFilter('price', value)}
-              selectedSort={filters.sortBy || 'recommended'}
-              onSortChange={(value) => updateFilter('sort', value)}
-              selectedAmenities={filters.amenities || []}
-              onAmenityToggle={handleAmenityToggle}
-              selectedRating={filters.minRating}
-              onRatingChange={(rating) => updateFilter('rating', rating?.toString())}
-              onClearFilters={handleClearFilters}
-              activeFilterCount={activeFilterCount}
-            />
-          </div>
-
-          {/* Results Count */}
-          <p className="text-sm text-muted-foreground mb-6">
-            {isLoading ? 'Loading...' : getResultsText()}
+        </header>
+        {savedOnly && (
+          <p className="mt-4 text-sm">
+            {saved.account ? (es ? 'Sincronizados con tu cuenta.' : 'Synced to your account.')
+              : (es ? 'Guardados en este navegador.' : 'Saved in this browser.')}
+            {user && (saved.hasDeviceStories || deviceOnly) && (
+              <button className="ml-2 font-semibold text-accent underline" onClick={() => update('scope', deviceOnly ? '' : 'device')}>
+                {deviceOnly ? (es ? 'Ver mi cuenta' : 'View account saves') : (es ? 'Ver guardados del dispositivo' : 'View device saves')}
+              </button>
+            )}
           </p>
-
-          {/* Search Suggestions */}
-          {showSuggestions && (
-            <SearchSuggestions
-              suggestions={searchSuggestions}
-              onSuggestionClick={handleSuggestionClick}
-            />
-          )}
-
-          {/* Business Grid */}
-          {isLoading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {Array.from({ length: 12 }).map((_, i) => (
-                <BusinessCardSkeleton key={i} />
-              ))}
-            </div>
-          ) : businesses.length > 0 ? (
-            <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                {businesses.map((business) => (
-                  <BusinessCard
-                    key={business.id}
-                    business={business}
-                    neighborhoodName={business.neighborhood_id ? neighborhoodMap.get(business.neighborhood_id) : undefined}
-                  />
-                ))}
-              </div>
-
-              {/* Load More */}
-              {hasNextPage && (
-                <div className="flex justify-center mt-10">
-                  <Button
-                    variant="outline"
-                    size="lg"
-                    onClick={() => fetchNextPage()}
-                    disabled={isFetchingNextPage}
-                  >
-                    {isFetchingNextPage ? 'Loading...' : 'Load More'}
-                  </Button>
-                </div>
-              )}
-            </>
-          ) : (
-            /* Empty State */
-            <div className="text-center py-16 bg-card rounded-xl">
-              <Building2 className="w-16 h-16 mx-auto text-muted-foreground/50 mb-4" />
-              <h3 className="text-xl font-semibold text-primary mb-2">No businesses found</h3>
-              <p className="text-muted-foreground mb-6 max-w-md mx-auto">
-                {filters.search || filters.category || filters.neighborhood || activeFilterCount > 0
-                  ? 'Try adjusting your filters or search terms'
-                  : 'Be the first to add a local business to our directory!'}
-              </p>
-              <div className="flex flex-col sm:flex-row gap-3 justify-center">
-                {(filters.search || filters.category || filters.neighborhood || activeFilterCount > 0) && (
-                  <Button
-                    variant="outline"
-                    onClick={() => setSearchParams(new URLSearchParams())}
-                  >
-                    Clear Filters
-                  </Button>
-                )}
-                <Link to="/businesses/add">
-                  <Button className="gap-2 bg-accent hover:bg-accent/90">
-                    <Plus className="w-4 h-4" />
-                    Add a Business
-                  </Button>
-                </Link>
-              </div>
-            </div>
-          )}
+        )}
+        <div className="grid items-start gap-3 mt-5 lg:grid-cols-[1fr_1.6fr]">
+          <label className="flex items-center rounded border border-primary/30 focus-within:border-accent px-3 h-11 gap-3">
+            <Search className="size-5 shrink-0 text-accent" />
+            <input type="search" aria-label={es ? 'Buscar negocios' : 'Search businesses'}
+              placeholder={es ? 'Nombre, calle o código postal' : 'Name, street, area or ZIP code'}
+              className="min-w-0 flex-1 bg-transparent outline-none text-base" maxLength={100} value={query}
+              onChange={e => update('q', e.target.value)} />
+          </label>
+          <EnhancedFilterBar neighborhoods={neighborhoods} listings={listings} params={params} update={update} />
         </div>
+        {loading ? <Skeleton className="my-5 h-12" /> : !failed && (
+          <CategoryTabs categories={categories} counts={counts} total={total} selectedCategory={category}
+            onCategorySelect={value => update('category', value)} />
+        )}
+        {loading ? (
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-6">
+            {Array.from({ length: 6 }, (_, i) => <BusinessCardSkeleton key={i} />)}
+          </div>
+        ) : failed ? (
+          <div role="alert" className="text-center py-14">
+            <p>{es ? 'No se pudo cargar el directorio.' : 'The directory couldn’t be loaded.'}</p>
+            <Button className="mt-4" onClick={() => {
+              if (directory.isError) void directory.refetch();
+              if (areas.isError) void areas.refetch();
+              if (saved.error) void saved.retry();
+            }}>{es ? 'Reintentar' : 'Try again'}</Button>
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-wrap gap-3 justify-between items-center mb-4">
+              <div className="flex items-baseline gap-3 flex-wrap">
+                <h2 className="font-editorial text-2xl font-bold" aria-live="polite">
+                  {results.length} {es ? (results.length === 1 ? 'lugar' : 'lugares') : (results.length === 1 ? 'place' : 'places')}
+                  {area && ` · ${area.name}`}
+                </h2>
+                {Array.from(params.keys()).some(k => !['saved', 'page', 'scope'].includes(k)) && (
+                  <button className="text-accent font-semibold text-sm hover:underline" onClick={() => setParams(
+                    savedOnly ? (deviceOnly ? { saved: '1', scope: 'device' } : { saved: '1' }) : {}
+                  )}>{es ? 'Quitar filtros' : 'Clear filters'}</button>
+                )}
+              </div>
+              {canMap && (
+                <Button variant="outline" className="h-11" onClick={() => setMapOpen(!showMap)} aria-expanded={showMap}>
+                  {showMap ? <List /> : <Map />}
+                  {showMap ? (es ? 'Ocultar mapa' : 'Hide map') : (es ? 'Ver mapa' : 'Show map')}
+                </Button>
+              )}
+            </div>
+            {area && <p className="text-sm mb-4">{es ? 'Incluye negocios de los códigos postales de la zona.' : 'Includes listings in ZIP codes that overlap this area.'}</p>}
+            {results.length ? (
+              <div className={cn('grid gap-6', showMap && 'lg:grid-cols-[.9fr_1.1fr] lg:gap-10')}>
+                {showMap && (
+                  <aside className="lg:col-start-2 lg:row-start-1 lg:sticky lg:top-32 self-start">
+                    <Suspense fallback={<Skeleton className="h-[42vh]" />}><BusinessMap listings={results} /></Suspense>
+                  </aside>
+                )}
+                <section aria-label={title} className="min-w-0">
+                  <div className={cn('grid gap-x-7 sm:grid-cols-2', showMap ? 'lg:grid-cols-1' : 'lg:grid-cols-3')}>
+                    {visible.map(b => <BusinessCard key={b.id} business={b} deviceOnly={deviceOnly} />)}
+                  </div>
+                  {visible.length < results.length && (
+                    <Button variant="outline" className="w-full h-12 mt-4" onClick={() => update('page', String(page + 1))}>
+                      {es ? 'Ver más' : 'Show more'} ({visible.length}/{results.length})
+                    </Button>
+                  )}
+                </section>
+              </div>
+            ) : (
+              <div className="py-10 text-center border-t">
+                <h2 className="font-editorial text-2xl">{savedOnly && !saved.ids.length
+                  ? (es ? 'Guarda tus lugares favoritos' : 'Save your favorite places')
+                  : (es ? 'No hay resultados' : 'No places match your search')}</h2>
+                <p className="mt-2">{savedOnly && !saved.ids.length
+                  ? (es ? 'Usa el marcador para ver un negocio aquí.' : 'Tap the bookmark on a listing to find it here later.')
+                  : (es ? 'Prueba otra zona o quita los filtros.' : 'Try another area or clear your filters.')}</p>
+                <SearchSuggestions suggestions={suggestions} onSuggestionClick={name => setParams({ q: name })} />
+                <Button className="mt-6" onClick={() => setParams({})}>{es ? 'Ver todos los negocios' : 'Browse all places'}</Button>
+              </div>
+            )}
+          </>
+        )}
       </div>
     </Layout>
   );
-};
-
-export default Businesses;
+}
